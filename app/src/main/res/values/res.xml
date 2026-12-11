@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bike Buddy</string>
+    <string name="tile_label">Chạy xe</string>
+
+    <!--
+        Material 3 colour roles, light scheme.
+        Generated with Google's material-color-utilities (SchemeContent, standard contrast)
+        from the Grab green #00B14F as the seed, so the primary palette keeps the brand's
+        hue and chroma. Do not edit single values by hand: regenerate both schemes together.
+    -->
+    <color name="primary">#006E2E</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="primary_container">#25BE5A</color>
+    <color name="on_primary_container">#002109</color>
+    <color name="secondary">#336A3D</color>
+    <color name="on_secondary">#FFFFFF</color>
+    <color name="secondary_container">#B6F3BB</color>
+    <color name="on_secondary_container">#1C532A</color>
+    <color name="tertiary">#095BBE</color>
+    <color name="on_tertiary">#FFFFFF</color>
+    <color name="tertiary_container">#76A5FF</color>
+    <color name="on_tertiary_container">#001A40</color>
+    <color name="error">#BA1A1A</color>
+    <color name="on_error">#FFFFFF</color>
+    <color name="error_container">#FFDAD6</color>
+    <color name="on_error_container">#410002</color>
+    <color name="surface">#F4FCEF</color>
+    <color name="on_surface">#161D16</color>
+    <color name="on_surface_variant">#3D4A3D</color>
+    <color name="surface_container_lowest">#FFFFFF</color>
+    <color name="surface_container_low">#EEF6EA</color>
+    <color name="surface_container">#E8F0E4</color>
+    <color name="surface_container_high">#E2EBDE</color>
+    <color name="surface_container_highest">#DDE5D9</color>
+    <color name="outline">#6D7B6C</color>
+    <color name="outline_variant">#BCCBB9</color>
+    <color name="inverse_surface">#2B322A</color>
+    <color name="inverse_on_surface">#EBF3E7</color>
+    <color name="inverse_primary">#52E078</color>
+    <!-- Pressed state layer: on-surface at 12 %. -->
+    <color name="state_layer">#1F161D16</color>
+
+    <!-- The brand colour itself, only for the launcher icon. -->
+    <color name="ic_bg">#00B14F</color>
+
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorBackground">@color/surface</item>
+        <item name="android:colorPrimary">@color/primary</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:colorControlHighlight">@color/state_layer</item>
+        <item name="android:colorEdgeEffect">@color/primary</item>
+        <item name="android:textColorPrimary">@color/on_surface</item>
+        <item name="android:textColorSecondary">@color/on_surface_variant</item>
+        <item name="android:textColorHighlight">@color/secondary_container</item>
+        <!-- Edge to edge: the app draws behind both system bars and pads for them itself. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <!-- No scrollbars anywhere in the app. -->
+        <item name="android:scrollbarThumbVertical">@android:color/transparent</item>
+        <item name="android:scrollbarThumbHorizontal">@android:color/transparent</item>
+        <item name="android:scrollbarTrackVertical">@android:color/transparent</item>
+        <item name="android:scrollbarTrackHorizontal">@android:color/transparent</item>
+        <item name="android:scrollbarSize">0dp</item>
+    </style>
+</resources>

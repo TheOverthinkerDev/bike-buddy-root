@@ -1,0 +1,166 @@
+package ovtk.bikebuddy;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.provider.Settings;
+import android.provider.Telephony;
+import android.telecom.TelecomManager;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+
+/** Stored settings. Three small preference files: flags, per-app sleep level, undo record. */
+final class Cfg {
+    static final String PKG = "ovtk.bikebuddy";
+    static final String GRAB = "com.grabtaxi.driver2";
+    static final String MAPS = "com.google.android.apps.maps";
+    static final String ZALO = "com.zing.zalo";
+
+    static final int L_NONE = 0, L_BG = 1, L_STOP = 2, L_FREEZE = 3;
+    static final String[] LEVEL_NAME = {"Để yên", "Chặn nền", "Buộc dừng", "Đóng băng"};
+    static final int MAX_SHORTCUTS = 8;
+
+    private static final Pattern PKG_RE =
+            Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
+
+    /** Never put to sleep, whatever the list says. */
+    private static final String[] ALWAYS_KEEP = {
+            PKG, "android", "com.android.systemui", "com.android.settings", "com.android.phone",
+            "com.android.server.telecom", "com.android.providers.telephony",
+            "com.google.android.gms", "com.google.android.gsf", "com.android.vending",
+            "com.miui.home", "com.miui.securitycenter", "com.miui.powerkeeper",
+            "com.lbe.security.miui", "com.xiaomi.xmsf", "com.android.shell",
+            "me.weishu.kernelsu", "com.rifsxd.ksunext", "com.sukisu.ultra", "com.topjohnwu.magisk",
+    };
+
+    static SharedPreferences cfg() { return App.self.getSharedPreferences("cfg", 0); }
+    static SharedPreferences sleep() { return App.self.getSharedPreferences("sleep", 0); }
+    static SharedPreferences restore() { return App.self.getSharedPreferences("restore", 0); }
+
+    static boolean validPkg(String p) {
+        return p != null && p.length() < 200 && PKG_RE.matcher(p).matches();
+    }
+
+    static boolean drive() { return cfg().getBoolean("drive", false); }
+    static boolean bubble() { return cfg().getBoolean("bubble", false); }
+    static boolean gpsHot() { return cfg().getBoolean("gps_hot", true); }
+
+    // Options from the settings screen.
+
+    /** Diameter of the floating button in dp: small, medium (default) or large. */
+    static final int[] BUBBLE_DP = {48, 56, 64};
+    /** How solid the floating button stays when left alone: full (default), 70 % or 45 %. */
+    static final float[] BUBBLE_IDLE = {1f, 0.7f, 0.45f};
+    /** RAM-in-use levels (percent) at which drive mode cleans up by itself; 0 is off. */
+    static final int[] AUTO_CLEAN = {0, 85, 90, 95};
+
+    private static int pick(String key, int def, int count) {
+        int v = cfg().getInt(key, def);
+        return v >= 0 && v < count ? v : def;
+    }
+
+    static int bubbleSize() { return pick("bubble_size", 1, BUBBLE_DP.length); }
+    static int bubbleIdle() { return pick("bubble_idle", 0, BUBBLE_IDLE.length); }
+    static int autoClean() { return pick("auto_clean", 0, AUTO_CLEAN.length); }
+    static boolean holdCts() { return cfg().getBoolean("hold_cts", true); }
+    /** Light or dark: 0 follows the phone, 1 always light, 2 always dark. */
+    static int theme() { return pick("theme", 0, 3); }
+    static boolean loud() { return cfg().getBoolean("loud", true); }
+    static boolean qrBright() { return cfg().getBoolean("qr_bright", true); }
+
+    static Set<String> protect() {
+        return new TreeSet<>(cfg().getStringSet("protect", Collections.<String>emptySet()));
+    }
+
+    static void setProtect(Set<String> s) {
+        cfg().edit().putStringSet("protect", new HashSet<>(s)).apply();
+    }
+
+    static List<String> shortcuts() {
+        List<String> out = new ArrayList<>();
+        for (String p : cfg().getString("shortcuts", "").split(",")) {
+            if (validPkg(p) && !out.contains(p)) out.add(p);
+        }
+        return out;
+    }
+
+    static void setShortcuts(List<String> l) {
+        StringBuilder b = new StringBuilder();
+        for (String p : l) {
+            if (b.length() > 0) b.append(',');
+            b.append(p);
+        }
+        cfg().edit().putString("shortcuts", b.toString()).apply();
+    }
+
+    static Map<String, Integer> sleepMap() {
+        Map<String, Integer> out = new TreeMap<>();
+        for (Map.Entry<String, ?> e : sleep().getAll().entrySet()) {
+            if (e.getValue() instanceof Integer && validPkg(e.getKey())) {
+                int lv = (Integer) e.getValue();
+                if (lv >= L_BG && lv <= L_FREEZE) out.put(e.getKey(), lv);
+            }
+        }
+        return out;
+    }
+
+    static void setLevel(String pkg, int lv) {
+        if (lv == L_NONE) sleep().edit().remove(pkg).apply();
+        else sleep().edit().putInt(pkg, lv).apply();
+    }
+
+    static boolean installed(Context c, String pkg) {
+        try {
+            c.getPackageManager().getApplicationInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    static void initDefaults(Context c) {
+        if (cfg().getBoolean("init", false)) return;
+        Set<String> prot = new HashSet<>();
+        if (installed(c, GRAB)) prot.add(GRAB);
+        List<String> sc = new ArrayList<>();
+        for (String p : new String[]{GRAB, MAPS, ZALO}) if (installed(c, p)) sc.add(p);
+        cfg().edit().putBoolean("init", true).putStringSet("protect", prot).apply();
+        setShortcuts(sc);
+    }
+
+    /** Packages the phone needs to stay usable: launcher, keyboard, dialer, SMS, core services. */
+    static Set<String> critical(Context c) {
+        Set<String> s = new HashSet<>();
+        Collections.addAll(s, ALWAYS_KEEP);
+        try {
+            ResolveInfo home = c.getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                    PackageManager.MATCH_DEFAULT_ONLY);
+            if (home != null && home.activityInfo != null) s.add(home.activityInfo.packageName);
+        } catch (Throwable ignored) { }
+        try {
+            String ime = Settings.Secure.getString(c.getContentResolver(),
+                    Settings.Secure.DEFAULT_INPUT_METHOD);
+            if (ime != null && ime.contains("/")) s.add(ime.substring(0, ime.indexOf('/')));
+        } catch (Throwable ignored) { }
+        try {
+            String d = c.getSystemService(TelecomManager.class).getDefaultDialerPackage();
+            if (d != null) s.add(d);
+        } catch (Throwable ignored) { }
+        try {
+            String sms = Telephony.Sms.getDefaultSmsPackage(c);
+            if (sms != null) s.add(sms);
+        } catch (Throwable ignored) { }
+        return s;
+    }
+}

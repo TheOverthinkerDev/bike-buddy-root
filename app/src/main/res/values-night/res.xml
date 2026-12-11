@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 colour roles, dark scheme. Same seed and generator as values/res.xml. -->
+    <color name="primary">#52E078</color>
+    <color name="on_primary">#003915</color>
+    <color name="primary_container">#00A74A</color>
+    <color name="on_primary_container">#000000</color>
+    <color name="secondary">#99D59E</color>
+    <color name="on_secondary">#003915</color>
+    <color name="secondary_container">#0B461E</color>
+    <color name="on_secondary_container">#A2DEA7</color>
+    <color name="tertiary">#ADC6FF</color>
+    <color name="on_tertiary">#002E69</color>
+    <color name="tertiary_container">#5690F6</color>
+    <color name="on_tertiary_container">#000000</color>
+    <color name="error">#FFB4AB</color>
+    <color name="on_error">#690005</color>
+    <color name="error_container">#93000A</color>
+    <color name="on_error_container">#FFDAD6</color>
+    <color name="surface">#0E150E</color>
+    <color name="on_surface">#DDE5D9</color>
+    <color name="on_surface_variant">#BCCBB9</color>
+    <color name="surface_container_lowest">#091009</color>
+    <color name="surface_container_low">#161D16</color>
+    <color name="surface_container">#1A211A</color>
+    <color name="surface_container_high">#242C24</color>
+    <color name="surface_container_highest">#2F372F</color>
+    <color name="outline">#869585</color>
+    <color name="outline_variant">#3D4A3D</color>
+    <color name="inverse_surface">#DDE5D9</color>
+    <color name="inverse_on_surface">#2B322A</color>
+    <color name="inverse_primary">#006E2E</color>
+    <color name="state_layer">#1FDDE5D9</color>
+
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorBackground">@color/surface</item>
+        <item name="android:colorPrimary">@color/primary</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:colorControlHighlight">@color/state_layer</item>
+        <item name="android:colorEdgeEffect">@color/primary</item>
+        <item name="android:textColorPrimary">@color/on_surface</item>
+        <item name="android:textColorSecondary">@color/on_surface_variant</item>
+        <item name="android:textColorHighlight">@color/secondary_container</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <!-- No scrollbars anywhere in the app. -->
+        <item name="android:scrollbarThumbVertical">@android:color/transparent</item>
+        <item name="android:scrollbarThumbHorizontal">@android:color/transparent</item>
+        <item name="android:scrollbarTrackVertical">@android:color/transparent</item>
+        <item name="android:scrollbarTrackHorizontal">@android:color/transparent</item>
+        <item name="android:scrollbarSize">0dp</item>
+    </style>
+</resources>

@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ovtk.bikebuddy'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'ovtk.bikebuddy'
+        minSdk 31
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        encoding 'UTF-8'
+    }
+
+    lint { abortOnError false; checkReleaseBuilds false }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all { outputFileName = "BikeBuddy-${variant.versionName}.apk" }
+    }
+}
+
+// No dependencies on purpose: plain framework APIs keep the APK tiny and startup instant.

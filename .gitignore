@@ -1,0 +1,10 @@
+.gradle/
+.gradle-tmp/
+build/
+app/build/
+local.properties
+*.apk
+*.jks
+*.keystore
+logo-preview.*
+docs/banner.html
