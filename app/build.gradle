@@ -12,11 +12,16 @@ android {
         targetSdk 34
         versionCode 1
         versionName '1.0'
+        // The text-recognition model is native code: the phone is arm64, so ship only that.
+        ndk { abiFilters 'arm64-v8a' }
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            // Shrinks the text-recognition library's Java side; the app's own classes are kept whole.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.debug
         }
     }
@@ -34,4 +39,9 @@ android {
     }
 }
 
-// No dependencies on purpose: plain framework APIs keep the APK tiny and startup instant.
+// Plain framework APIs everywhere, to keep the APK small and startup instant. The one exception
+// is on-device text recognition, which reads the fare off a screenshot of Grab Driver
+// (GrabFare): the model is bundled, so it works offline and nothing is downloaded at run time.
+dependencies {
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

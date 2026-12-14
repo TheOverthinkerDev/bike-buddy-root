@@ -1,6 +1,8 @@
 package ovtk.bikebuddy;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -13,11 +15,19 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Change for a cash fare, in the calculator's second tab: type the fare, then what the customer
- * hands over (or tap one of the likely notes), and the amount to give back shows at once. Both
- * amounts stay there when the panel closes, until "Cuốc mới".
+ * Change for a cash fare, in the calculator's second tab: type the fare (or read it off Grab
+ * Driver's screen, {@link GrabFare}), then what the customer hands over (or tap one of the likely
+ * notes), and the amount to give back shows at once. Both amounts stay there when the panel
+ * closes, until "Cuốc mới".
+ *
+ * The row under the result suggests amounts for the field being typed: notes for what the
+ * customer hands over; for the fare, the button that reads Grab's screen, then the amounts found.
  */
 final class ChangeView extends LinearLayout {
     private static final int FARE = 0, PAID = 1;
@@ -28,10 +38,17 @@ final class ChangeView extends LinearLayout {
     /** Before a fare is typed: the usual notes. */
     private static final long[] NOTES = {50_000, 100_000, 200_000, 500_000};
     private static final int CHIPS = 4;
+    /** What a suggestion does when tapped. */
+    private static final int K_NOTE = 0, K_FARE = 1, K_REREAD = 2;
 
     // Digits as typed, kept while the app runs.
     private static final StringBuilder[] val = {new StringBuilder(), new StringBuilder()};
     private static int active = FARE;
+    /** Amounts read off Grab's screen last time, likeliest first; cleared by "Cuốc mới". */
+    private static final List<Long> found = new ArrayList<>();
+    private static boolean reading;
+    /** The view on screen, for a reading that finishes after the panel was closed and reopened. */
+    private static ChangeView live;
 
     private final GradientDrawable[] boxBg = new GradientDrawable[2];
     private final TextView[] boxLabel = new TextView[2], boxValue = new TextView[2];
@@ -42,6 +59,10 @@ final class ChangeView extends LinearLayout {
     private final TextView[] chip = new TextView[CHIPS];
     private final GradientDrawable[] chipBg = new GradientDrawable[CHIPS];
     private final long[] chipAmt = new long[CHIPS];
+    private final int[] chipKind = new int[CHIPS];
+    /** Reads the fare off Grab; null when Grab Driver is not installed. */
+    private final TextView grabBtn;
+    private final View chipRow;
     private final GradientDrawable nextBg;
     private final TextView nextText;
     private final View next;
@@ -118,8 +139,13 @@ final class ChangeView extends LinearLayout {
             t.setFocusable(true);
             t.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                val[PAID].setLength(0);
-                val[PAID].append(chipAmt[id]);
+                if (chipKind[id] == K_REREAD) {
+                    readGrab();
+                    return;
+                }
+                StringBuilder into = val[chipKind[id] == K_FARE ? FARE : PAID];
+                into.setLength(0);
+                into.append(chipAmt[id]);
                 active = PAID;
                 show();
             });
@@ -131,6 +157,29 @@ final class ChangeView extends LinearLayout {
         LayoutParams cp = Ui.lp(Ui.MATCH, Ui.WRAP, 0);
         cp.topMargin = Ui.dp(c, 8);
         addView(chips, cp);
+        chipRow = chips;
+
+        // In the same place while the fare is being typed: read it off Grab's screen.
+        Drawable grabIcon = null;
+        try {
+            grabIcon = c.getPackageManager().getApplicationIcon(Cfg.GRAB);
+        } catch (Throwable ignored) { }
+        if (grabIcon != null) {
+            grabBtn = Ui.button(c, "Lấy tiền cuốc từ Grab", Ui.B_TONAL, 40);
+            int sz = Ui.dp(c, 20);
+            grabIcon.setBounds(0, 0, sz, sz);
+            grabBtn.setCompoundDrawablesRelative(grabIcon, null, null, null);
+            grabBtn.setCompoundDrawablePadding(Ui.dp(c, 8));
+            grabBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                readGrab();
+            });
+            LayoutParams gbp = Ui.lp(Ui.MATCH, Ui.dp(c, 40), 0);
+            gbp.topMargin = Ui.dp(c, 8);
+            addView(grabBtn, gbp);
+        } else {
+            grabBtn = null;
+        }
 
         // Keys, on one grid so the columns line up: digits on the left; on the right delete,
         // clear, and a tall "next" key over the last two rows.
@@ -158,6 +207,7 @@ final class ChangeView extends LinearLayout {
             } else {
                 val[FARE].setLength(0);
                 val[PAID].setLength(0);
+                found.clear();
                 active = FARE;
             }
             show();
@@ -261,16 +311,13 @@ final class ChangeView extends LinearLayout {
         long fare = num(FARE), paid = num(PAID);
         int fill, text;
         String label, value;
-        if (val[FARE].length() == 0) {
+        boolean done = val[FARE].length() > 0 && val[PAID].length() > 0;
+        if (!done) {
+            // No hint text (the user wanted it tidy): the card stays, empty, so the keys never move.
             fill = R.color.surface_container_highest;
             text = R.color.on_surface_variant;
-            label = "Nhập tiền cuốc, rồi chạm Tiếp";
-            value = "";
-        } else if (val[PAID].length() == 0) {
-            fill = R.color.surface_container_highest;
-            text = R.color.on_surface_variant;
-            label = "Chọn hoặc nhập tiền khách đưa";
-            value = "";
+            label = "Trả lại khách";
+            value = "0";
         } else if (paid >= fare) {
             fill = R.color.primary_container;
             text = R.color.on_primary_container;
@@ -289,20 +336,53 @@ final class ChangeView extends LinearLayout {
         resLabel.setText(label);
         resValue.setText(value);
         resValue.setVisibility(value.isEmpty() ? GONE : VISIBLE);
-        res.setContentDescription(value.isEmpty() ? label : label + " " + value);
+        res.setContentDescription(!done ? "Chưa đủ hai số để tính tiền thừa"
+                : value.isEmpty() ? label : label + " " + value);
 
-        long[] amt = suggestions(val[FARE].length() == 0 ? -1 : fare);
         int sel = Dyn.col(c, R.color.secondary_container), selInk = Dyn.col(c, R.color.on_secondary_container),
                 lineV = Dyn.col(c, R.color.outline_variant);
-        for (int i = 0; i < CHIPS; i++) {
-            chipAmt[i] = amt[i];
-            boolean on = val[PAID].length() > 0 && paid == amt[i];
-            chip[i].setText(money(amt[i]));
-            chip[i].setContentDescription("Khách đưa " + money(amt[i]));
-            chipBg[i].setColor(on ? sel : 0);
-            chipBg[i].setStroke(on ? 0 : Ui.dp(c, 1), lineV);
-            chip[i].setTextColor(on ? selInk : ink);
-            chip[i].invalidate();
+        boolean forFare = active == FARE && grabBtn != null;
+        boolean button = forFare && (reading || found.isEmpty());
+        if (grabBtn != null) {
+            grabBtn.setVisibility(button ? VISIBLE : GONE);
+            grabBtn.setText(reading ? "Đang đọc màn hình Grab…" : "Lấy tiền cuốc từ Grab");
+            grabBtn.setEnabled(!reading);
+        }
+        chipRow.setVisibility(button ? GONE : VISIBLE);
+        if (forFare && !button) {
+            // The amounts found on Grab's screen, then "read again".
+            for (int i = 0; i < CHIPS; i++) {
+                boolean last = i == CHIPS - 1;
+                if (!last && i >= found.size()) {
+                    chip[i].setVisibility(GONE);
+                    continue;
+                }
+                chip[i].setVisibility(VISIBLE);
+                chipKind[i] = last ? K_REREAD : K_FARE;
+                chipAmt[i] = last ? 0 : found.get(i);
+                boolean on = !last && val[FARE].length() > 0 && fare == chipAmt[i];
+                chip[i].setText(last ? "Đọc lại" : money(chipAmt[i]));
+                chip[i].setContentDescription(last ? "Đọc lại tiền cuốc trên màn hình Grab"
+                        : "Tiền cuốc " + money(chipAmt[i]));
+                chipBg[i].setColor(on ? sel : 0);
+                chipBg[i].setStroke(on ? 0 : Ui.dp(c, 1), lineV);
+                chip[i].setTextColor(on ? selInk : ink);
+                chip[i].invalidate();
+            }
+        } else if (!button) {
+            long[] amt = suggestions(val[FARE].length() == 0 ? -1 : fare);
+            for (int i = 0; i < CHIPS; i++) {
+                chip[i].setVisibility(VISIBLE);
+                chipKind[i] = K_NOTE;
+                chipAmt[i] = amt[i];
+                boolean on = val[PAID].length() > 0 && paid == amt[i];
+                chip[i].setText(money(amt[i]));
+                chip[i].setContentDescription("Khách đưa " + money(amt[i]));
+                chipBg[i].setColor(on ? sel : 0);
+                chipBg[i].setStroke(on ? 0 : Ui.dp(c, 1), lineV);
+                chip[i].setTextColor(on ? selInk : ink);
+                chip[i].invalidate();
+            }
         }
 
         boolean toPaid = active == FARE;
@@ -311,6 +391,80 @@ final class ChangeView extends LinearLayout {
         nextText.setText(toPaid ? "Tiếp" : "Cuốc\nmới");
         next.setContentDescription(toPaid ? "Tiếp: nhập tiền khách đưa" : "Cuốc mới: xoá cả hai số");
         next.invalidate();
+    }
+
+    // ---- reading the fare off Grab -----------------------------------------------------------
+
+    /**
+     * Hides the panel for a moment, has the system take a screenshot, shows the panel again and
+     * reads the amounts in the picture. The likeliest fills the fare; the others are offered.
+     */
+    private void readGrab() {
+        if (reading) return;
+        reading = true;
+        show();
+        final View root = getRootView();
+        App.io.execute(() -> {
+            try {
+                if (!GrabFare.onTop()) {
+                    finish(null, "Mở màn hình cuốc của Grab rồi chạm lại");
+                    return;
+                }
+                // Let a frame go by without the panel, so the picture is Grab's screen alone.
+                CountDownLatch hidden = new CountDownLatch(1);
+                App.ui.post(() -> {
+                    root.setVisibility(INVISIBLE);
+                    root.postDelayed(hidden::countDown, 120);
+                });
+                hidden.await(2, TimeUnit.SECONDS);
+                Bitmap b = GrabFare.capture();
+                App.ui.post(() -> root.setVisibility(VISIBLE));
+                if (b == null) {
+                    finish(null, "Không chụp được màn hình (cần quyền root)");
+                    return;
+                }
+                if (GrabFare.blank(b)) {
+                    b.recycle();
+                    finish(null, "Trang này của Grab chặn chụp màn hình, nhập tay nhé");
+                    return;
+                }
+                GrabFare.read(b, ChangeView::finish);
+            } catch (Throwable t) {
+                App.ui.post(() -> root.setVisibility(VISIBLE));
+                finish(null, "Không đọc được màn hình Grab");
+            }
+        });
+    }
+
+    /** The reading is over: any thread. */
+    private static void finish(List<Long> amounts, String error) {
+        App.ui.post(() -> {
+            reading = false;
+            if (amounts != null && !amounts.isEmpty()) {
+                found.clear();
+                found.addAll(amounts);
+                val[FARE].setLength(0);
+                val[FARE].append(amounts.get(0));
+                active = PAID;
+                if (amounts.size() > 1) App.toast("Sai số thì chạm ô Tiền cuốc để chọn số khác");
+            } else if (error != null) {
+                App.toast(error);
+            }
+            if (live != null) live.show();
+        });
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        live = this;
+        show();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (live == this) live = null;
+        super.onDetachedFromWindow();
     }
 
     /** Four amounts above the fare that a customer is likely to hand over, smallest first. */

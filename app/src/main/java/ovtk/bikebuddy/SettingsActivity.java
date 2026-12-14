@@ -6,7 +6,9 @@ import android.app.StatusBarManager;
 import android.app.UiModeManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
@@ -15,9 +17,12 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -35,11 +40,24 @@ public class SettingsActivity extends Activity {
     /** Asks for the camera and microphone at once: emergency video was tapped without them. */
     static final String EX_ASK_REC = "ask_rec";
     static final int P_INDEX = 0, P_BUBBLE = 1, P_PANEL = 2, P_DRIVE = 3, P_KI = 4, P_LOOK = 5,
-            P_NOTE = 6;
+            P_NOTE = 6, P_BUTTONS = 7;
     private static final String[] TITLE = {
             "Cài đặt", "Nút ảo", "Bảng nhanh", "Chế độ chạy xe", "Ki kernel", "Giao diện",
-            "Ghi chú tài xế"};
+            "Ghi chú tài xế", "Nút và lối tắt"};
+    /** How an app shortcut opens: its name and what it does. */
     private static final String[] OPEN_AS = {"Toàn màn hình", "Cửa sổ nổi"};
+    private static final String[] OPEN_HINT = {"Mở như bình thường",
+            "Nổi nhỏ trên ứng dụng đang dùng, như Maps trên Grab"};
+    private static final int[] OPEN_ICON = {R.drawable.ic_fullscreen, R.drawable.ic_window};
+    /** The quick actions as the settings show them. */
+    private static final int[] QA_ICON = {R.drawable.ic_calculate, R.drawable.ic_camera,
+            R.drawable.ic_brightness_auto, R.drawable.ic_support, R.drawable.ic_speed,
+            R.drawable.ic_videocam, R.drawable.ic_badge};
+    private static final String[] QA_NAME = {"Máy tính", "Máy ảnh", "Độ sáng tự động",
+            "Hỗ trợ Grab", "Hiệu năng", "Quay khẩn cấp", "Ghi chú tài xế"};
+    private static final String[] QA_SUB = {"Tính tiền, tính tiền thừa", "Mở máy ảnh của máy",
+            "Bật, tắt sáng tự động", "Xử lý trả hàng, giao hàng", "Đổi chế độ Ki kernel",
+            "Cam trước, có tiếng, lưu album", "Chạm một dòng để chép"};
     private static final int ASK_REC = 7;
     private static final String[] SIZE = {"Nhỏ", "Vừa", "Lớn"};
     private static final String[] IDLE = {"Rõ", "Mờ vừa", "Mờ nhiều"};
@@ -50,8 +68,11 @@ public class SettingsActivity extends Activity {
     // Only the controls of the page on show exist; the others stay null.
     private Sw swDyn, swBubble, swHold, swGps, swLoud, swBypass, swFast, swQrBright;
     private Sw[] swQa;
-    private Seg segSize, segIdle, segClean, segTheme, kiSeg, segWin;
-    private TextView shortSub, aboutSub, brightVal;
+    private Seg segSize, segIdle, segClean, segTheme, kiSeg;
+    private TextView shortSub, addSub, aboutSub, brightVal;
+    private ReorderList btnList;
+    /** The order the rows of {@link #btnList} stand for; hidden quick actions are kept apart. */
+    private final List<String> rows = new ArrayList<>(), hidden = new ArrayList<>();
     private Slider slBright;
     private final TextView[] pageSub = new TextView[TITLE.length];
     private int kiMask;
@@ -76,6 +97,7 @@ public class SettingsActivity extends Activity {
             case P_KI: kiPage(root); break;
             case P_LOOK: lookPage(root); break;
             case P_NOTE: notePage(root); break;
+            case P_BUTTONS: buttonsPage(root); break;
             default: indexPage(root);
         }
         sc.show(sv, root);
@@ -149,51 +171,19 @@ public class SettingsActivity extends Activity {
     }
 
     private void panelPage(LinearLayout root) {
-        note(root, "Chạm nút ảo để mở bảng nhanh. Mỗi trang có 5 nút: các nút thao tác nhanh "
-                + "đứng trước, lối tắt ứng dụng nối tiếp sau. Vuốt sang trái để xem trang sau.");
-        root.addView(Ui.section(this, "Nút thao tác nhanh"));
+        note(root, "Chạm nút ảo để mở bảng nhanh. Mỗi trang có 5 nút, vuốt sang trái để xem "
+                + "trang sau.");
         LinearLayout g = Ui.column(this);
-        int[] icon = {R.drawable.ic_calculate, R.drawable.ic_camera,
-                R.drawable.ic_brightness_auto, R.drawable.ic_support, R.drawable.ic_speed,
-                R.drawable.ic_videocam, R.drawable.ic_badge};
-        String[] name = {"Máy tính", "Máy ảnh", "Độ sáng tự động", "Hỗ trợ Grab", "Hiệu năng",
-                "Quay khẩn cấp", "Ghi chú tài xế"};
-        String[] sub = {
-                "Tính tiền và tính tiền thừa trả khách ngay trong bảng nhanh",
-                "Mở ứng dụng máy ảnh của máy",
-                "Bật hoặc tắt sáng tự động; tắt thì màn hình sáng theo mức bên dưới",
-                "Cách xử lý nhanh khi trả hàng, giao hàng",
-                "Chạm để đổi Tiết kiệm, Cân bằng, Hiệu năng của Ki kernel",
-                "Quay ngầm bằng cam trước, có tiếng, lưu vào album Bike Buddy",
-                "ID hoạt động, biển số, số điện thoại, email; chạm một dòng để chép",
-        };
-        swQa = new Sw[Cfg.QA_N];
-        for (int i = 0; i < Cfg.QA_N; i++) {
-            if (i == Cfg.QA_PERF && !Ki.has(Ki.PROFILE)) continue;
-            final int id = i;
-            swQa[i] = new Sw(this);
-            g.addView(Ui.switchItem(this, icon[i], name[i], sub[i], swQa[i], null));
-            swQa[i].setOnCheckedChangeListener((v, on) -> {
-                if (binding) return;
-                Cfg.setQa(id, on);
-                if (on && id == Cfg.QA_REC) askRec();
-            });
-            if (i == Cfg.QA_BRIGHT) g.addView(brightLevel());
-        }
+        TextView[] o = new TextView[2];
+        g.addView(nav(R.drawable.ic_apps, TITLE[P_BUTTONS], o, v -> startActivity(
+                new Intent(this, SettingsActivity.class).putExtra(EX_PAGE, P_BUTTONS))));
+        shortSub = o[1];
         Ui.sealGroup(g);
         root.addView(g);
 
-        root.addView(Ui.section(this, "Lối tắt và mã QR"));
+        root.addView(Ui.section(this, "Độ sáng và mã QR"));
         LinearLayout g2 = Ui.column(this);
-        TextView[] o = new TextView[2];
-        g2.addView(nav(R.drawable.ic_apps, "Lối tắt ứng dụng", o,
-                v -> startActivity(new Intent(this, AppListActivity.class)
-                        .putExtra(AppListActivity.EX_MODE, AppListActivity.M_SHORTCUT))));
-        shortSub = o[1];
-        segWin = new Seg(this, null, OPEN_AS, Ui.R_MD);
-        g2.addView(option(R.drawable.ic_window, "Mở lối tắt ứng dụng",
-                "Cửa sổ nổi mở ứng dụng nhỏ trên ứng dụng đang dùng, như Maps nổi trên Grab",
-                segWin));
+        g2.addView(brightLevel());
         swQrBright = new Sw(this);
         g2.addView(Ui.switchItem(this, R.drawable.ic_qr, "Sáng tối đa khi hiện mã QR",
                 "Thoát màn hình mã thì độ sáng trở lại như cũ", swQrBright, null));
@@ -203,7 +193,180 @@ public class SettingsActivity extends Activity {
         swQrBright.setOnCheckedChangeListener((v, on) -> {
             if (!binding) Cfg.cfg().edit().putBoolean("qr_bright", on).apply();
         });
-        segWin.setOnPick(i -> Cfg.cfg().edit().putBoolean("app_window", i == 1).apply());
+    }
+
+    /**
+     * Every button of the quick panel in one list, in the panel's order: the quick actions, each
+     * with its switch, and the app shortcuts, each opening full screen or in a floating window.
+     * The rows are dragged into order by their handles.
+     */
+    private void buttonsPage(LinearLayout root) {
+        note(root, "Bảng nhanh xếp 5 nút một trang, theo đúng thứ tự dưới đây. Giữ biểu tượng "
+                + "chấm ở đầu dòng rồi kéo lên, xuống để đổi chỗ.");
+        btnList = new ReorderList(this);
+        btnList.setOnMove((a, b) -> {
+            rows.add(b, rows.remove(a));
+            List<String> all = new ArrayList<>(rows);
+            all.addAll(hidden);
+            Cfg.setOrder(all);
+        });
+        root.addView(btnList, Ui.lp(Ui.MATCH, Ui.WRAP, 0));
+
+        LinearLayout g = Ui.column(this);
+        TextView[] o = new TextView[2];
+        g.addView(nav(R.drawable.ic_add, "Lối tắt ứng dụng", o,
+                v -> startActivity(new Intent(this, AppListActivity.class)
+                        .putExtra(AppListActivity.EX_MODE, AppListActivity.M_SHORTCUT))));
+        addSub = o[1];
+        Ui.sealGroup(g);
+        LinearLayout.LayoutParams gp = Ui.lp(Ui.MATCH, Ui.WRAP, 0);
+        gp.topMargin = Ui.dp(this, 16);
+        root.addView(g, gp);
+    }
+
+    /** (Re)builds the rows of the buttons page from the saved order and shortcuts. */
+    private void fillButtons() {
+        btnList.removeAllViews();
+        rows.clear();
+        hidden.clear();
+        PackageManager pm = getPackageManager();
+        swQa = new Sw[Cfg.QA_N];
+        for (String token : Cfg.order()) {
+            int i = Cfg.qaOf(token);
+            if (i == Cfg.QA_PERF && !Ki.has(Ki.PROFILE)) {
+                hidden.add(token);
+                continue;
+            }
+            if (i >= 0) {
+                final int id = i;
+                swQa[i] = new Sw(this);
+                LinearLayout r = Ui.switchItem(this, QA_ICON[i], QA_NAME[i], QA_SUB[i], swQa[i], null);
+                swQa[i].setOnCheckedChangeListener((v, on) -> {
+                    if (binding) return;
+                    Cfg.setQa(id, on);
+                    if (on && id == Cfg.QA_REC) askRec();
+                });
+                addButtonRow(r, QA_NAME[i]);
+                rows.add(token);
+                continue;
+            }
+            final String pkg = token.substring(Cfg.APP.length());
+            ApplicationInfo ai;
+            try {
+                ai = pm.getApplicationInfo(pkg, 0);
+            } catch (PackageManager.NameNotFoundException e) {
+                hidden.add(token);
+                continue;
+            }
+            final String label = String.valueOf(ai.loadLabel(pm));
+            final int mode = Cfg.appWindow(pkg) ? 1 : 0;
+            final ImageView more = Ui.icon(this, R.drawable.ic_expand,
+                    Dyn.col(this, R.color.on_surface_variant));
+            LinearLayout r = Ui.listItem(this, 0, label, OPEN_AS[mode], more, null);
+            // The app's own icon, as wide as the quick actions' icon and its gap, so names line up.
+            Drawable icon = ai.loadIcon(pm);
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(icon);
+            LinearLayout.LayoutParams ip = Ui.lp(Ui.dp(this, 28), Ui.dp(this, 28), 0);
+            ip.setMarginStart(-Ui.dp(this, 2));
+            ip.setMarginEnd(Ui.dp(this, 14));
+            r.addView(iv, 0, ip);
+            r.setContentDescription(label + ", mở " + OPEN_AS[mode].toLowerCase(Locale.ROOT)
+                    + ". Chạm để đổi cách mở hoặc bỏ lối tắt");
+            // The menu drops below the whole row, so it never covers how the app opens now.
+            r.setOnClickListener(v -> openMenu(pkg, label, v));
+            addButtonRow(r, label);
+            rows.add(token);
+        }
+        btnList.seal();
+    }
+
+    /** Puts a drag handle at the head of a row and adds it to the list. */
+    private void addButtonRow(LinearLayout r, String name) {
+        ImageView h = Ui.icon(this, R.drawable.ic_drag, Dyn.col(this, R.color.on_surface_variant));
+        int p = Ui.dp(this, 8);
+        h.setPadding(p, p, p, p);
+        h.setContentDescription("Kéo để đổi chỗ " + name);
+        LinearLayout.LayoutParams hp = Ui.lp(Ui.dp(this, 40), Ui.dp(this, 48), 0);
+        hp.setMarginEnd(Ui.dp(this, 4));
+        r.addView(h, 0, hp);
+        r.setPadding(Ui.dp(this, 4), r.getPaddingTop(), r.getPaddingRight(), r.getPaddingBottom());
+        btnList.addRow(r, h);
+    }
+
+    /** How a shortcut opens (the current way marked), and taking it off the panel. */
+    private void openMenu(final String pkg, String label, View anchor) {
+        LinearLayout m = Ui.column(this);
+        int inset = Ui.dp(this, 4);
+        m.setPadding(inset, inset, inset, inset);
+        final int menuW = Ui.dp(this, 296);
+        final PopupWindow pw = new PopupWindow(m, menuW, Ui.WRAP, true);
+        pw.setBackgroundDrawable(Ui.shape(this, Dyn.col(this, R.color.surface_container), Ui.R_LG));
+        pw.setElevation(Ui.dp(this, 3));
+        int cur = Cfg.appWindow(pkg) ? 1 : 0;
+        for (int i = 0; i < OPEN_AS.length; i++) {
+            final int mode = i;
+            boolean sel = i == cur;
+            m.addView(menuRow(OPEN_ICON[i], OPEN_AS[i], OPEN_HINT[i], sel, false, v -> {
+                pw.dismiss();
+                Cfg.setAppWindow(pkg, mode == 1);
+                fillButtons();
+                refresh();
+            }), menuLp(i));
+        }
+        View line = new View(this);
+        line.setBackgroundColor(Dyn.col(this, R.color.outline_variant));
+        LinearLayout.LayoutParams lp = Ui.lp(Ui.MATCH, Ui.dp(this, 1), 0);
+        lp.setMargins(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 4));
+        m.addView(line, lp);
+        m.addView(menuRow(R.drawable.ic_close, "Bỏ khỏi bảng nhanh", null, false, true, v -> {
+            pw.dismiss();
+            List<String> sc = Cfg.shortcuts();
+            sc.remove(pkg);
+            Cfg.setShortcuts(sc);
+            App.toast("Đã bỏ " + label + " khỏi bảng nhanh");
+            fillButtons();
+            refresh();
+        }), menuLp(1));
+        // An explicit height lets the popup open upwards when there is no room below the row.
+        m.measure(View.MeasureSpec.makeMeasureSpec(menuW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        pw.setHeight(m.getMeasuredHeight());
+        pw.showAsDropDown(anchor, 0, Ui.dp(this, 4), Gravity.END);
+    }
+
+    private View menuRow(int icon, String title, String hint, boolean sel, boolean danger,
+                         View.OnClickListener l) {
+        int ink = Dyn.col(this, sel ? R.color.on_secondary_container
+                : danger ? R.color.error : R.color.on_surface);
+        int soft = Dyn.col(this, sel ? R.color.on_secondary_container : R.color.on_surface_variant);
+        LinearLayout r = Ui.row(this);
+        r.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
+        r.setMinimumHeight(Ui.dp(this, hint == null ? 48 : 56));
+        LinearLayout.LayoutParams ip = Ui.lp(Ui.dp(this, 24), Ui.dp(this, 24), 0);
+        ip.setMarginEnd(Ui.dp(this, 12));
+        r.addView(Ui.icon(this, icon, danger ? ink : sel ? ink : soft), ip);
+        LinearLayout col = Ui.column(this);
+        col.addView(Ui.text(this, title, Ui.BODY_L, ink));
+        if (hint != null) col.addView(Ui.text(this, hint, Ui.BODY_S, soft));
+        r.addView(col, Ui.lp(0, Ui.WRAP, 1));
+        if (sel) {
+            LinearLayout.LayoutParams tp = Ui.lp(Ui.dp(this, 24), Ui.dp(this, 24), 0);
+            tp.setMarginStart(Ui.dp(this, 8));
+            r.addView(Ui.icon(this, R.drawable.ic_check, ink), tp);
+        }
+        r.setBackground(sel
+                ? Ui.pressable(Ui.shape(this, Dyn.col(this, R.color.secondary_container), Ui.R_MD), ink)
+                : Ui.stateLayer(this, ink, Ui.R_MD));
+        r.setOnClickListener(l);
+        r.setSelected(sel);
+        return r;
+    }
+
+    private LinearLayout.LayoutParams menuLp(int i) {
+        LinearLayout.LayoutParams rp = Ui.lp(Ui.MATCH, Ui.WRAP, 0);
+        if (i > 0) rp.topMargin = Ui.dp(this, 2);
+        return rp;
     }
 
     /** The driver's notes: typed once here, copied from the quick panel whenever needed. */
@@ -442,8 +605,10 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // The shortcuts may have changed in the app picker.
+        if (btnList != null) fillButtons();
         refresh();
-        if (page != P_INDEX && page != P_KI && page != P_PANEL) return;
+        if (page != P_INDEX && page != P_KI && page != P_PANEL && page != P_BUTTONS) return;
         App.io.execute(() -> {
             final boolean ok = Root.check();
             if (ok) Ki.poll();
@@ -483,7 +648,6 @@ public class SettingsActivity extends Activity {
         pick(segIdle, Cfg.bubbleIdle());
         pick(segClean, Cfg.autoClean());
         pick(segTheme, Cfg.theme());
-        pick(segWin, Cfg.appWindow() ? 1 : 0);
         pick(kiSeg, Ki.shown(Ki.PROFILE));
         check(swBypass, Ki.shown(Ki.BYPASS) == 1);
         check(swFast, Ki.shown(Ki.FAST) == 1);
@@ -495,9 +659,22 @@ public class SettingsActivity extends Activity {
         binding = false;
         int nSc = Cfg.shortcuts().size();
         if (shortSub != null) {
-            shortSub.setText(nSc == 0 ? "Chưa chọn" : nSc + " ứng dụng, nối sau các nút thao tác nhanh");
+            shortSub.setText(qaCount() + " nút thao tác nhanh, " + nSc + " lối tắt ứng dụng · "
+                    + "sắp xếp, chọn cách mở");
+        }
+        if (addSub != null) {
+            addSub.setText("Đang có " + nSc + "/" + Cfg.MAX_SHORTCUTS + " · chạm để thêm hoặc bớt");
         }
         if (page == P_INDEX) summarize(nSc);
+    }
+
+    /** Quick actions turned on (and possible on this phone). */
+    private static int qaCount() {
+        int n = 0;
+        for (int i = 0; i < Cfg.QA_N; i++) {
+            if (Cfg.qa(i) && (i != Cfg.QA_PERF || Ki.has(Ki.PROFILE))) n++;
+        }
+        return n;
     }
 
     /** The index's second lines: how each area is set right now. */
@@ -506,11 +683,7 @@ public class SettingsActivity extends Activity {
                 : "Hiện khi chạy xe · cỡ " + SIZE[Cfg.bubbleSize()].toLowerCase(Locale.ROOT)
                 + " · " + (Cfg.bubbleIdle() == 0 ? "không mờ" : IDLE[Cfg.bubbleIdle()].toLowerCase(Locale.ROOT)));
 
-        int nQa = 0;
-        for (int i = 0; i < Cfg.QA_N; i++) {
-            if (Cfg.qa(i) && (i != Cfg.QA_PERF || Ki.has(Ki.PROFILE))) nQa++;
-        }
-        say(P_PANEL, nQa + " nút thao tác nhanh · " + nSc + " lối tắt ứng dụng");
+        say(P_PANEL, qaCount() + " nút thao tác nhanh · " + nSc + " lối tắt ứng dụng");
 
         List<String> nt = new ArrayList<>();
         for (int i = 0; i < Cfg.NOTE_N; i++) if (!Cfg.note(i).isEmpty()) nt.add(Cfg.NOTE_SHORT[i]);

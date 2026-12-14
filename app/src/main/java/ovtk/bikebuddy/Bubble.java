@@ -23,6 +23,7 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.text.TextUtils;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -514,22 +515,24 @@ final class Bubble {
         tiles.addView(gps, cellLp(8));
         p.addView(tiles, Ui.lp(Ui.MATCH, Ui.WRAP, 0));
 
-        // 2. One box of pages, five to a page: the quick actions, then the app shortcuts after
-        // them, flowing on to the next page a swipe away.
+        // 2. One box of pages, five to a page: the quick actions and the app shortcuts in the
+        // driver's order, flowing on to the next page a swipe away.
         final int pageW = cardW - 2 * in;
         final int cell = pageW / Cfg.PER_PAGE;
         qa = new QaCell[Cfg.QA_N];
         List<View> cells = new ArrayList<>();
-        for (int i = 0; i < Cfg.QA_N; i++) {
-            if (!Cfg.qa(i) || (i == Cfg.QA_PERF && !Ki.has(Ki.PROFILE))) continue;
-            qa[i] = new QaCell(i);
-            cells.add(qa[i].v);
-        }
         PackageManager pm = c.getPackageManager();
-        for (final String pkg : Cfg.shortcuts()) {
+        for (String token : Cfg.order()) {
+            int i = Cfg.qaOf(token);
+            if (i >= 0) {
+                if (!Cfg.qa(i) || (i == Cfg.QA_PERF && !Ki.has(Ki.PROFILE))) continue;
+                qa[i] = new QaCell(i);
+                cells.add(qa[i].v);
+                continue;
+            }
             ApplicationInfo ai;
             try {
-                ai = pm.getApplicationInfo(pkg, 0);
+                ai = pm.getApplicationInfo(token.substring(Cfg.APP.length()), 0);
             } catch (PackageManager.NameNotFoundException e) {
                 continue;
             }
@@ -1248,8 +1251,8 @@ final class Bubble {
     }
 
     /**
-     * Opens an app. A shortcut ({@code shortcut}) opens in a floating window when the settings
-     * say so; that is a windowing mode the system keeps from ordinary apps, so root asks for it.
+     * Opens an app. A shortcut ({@code shortcut}) opens in a floating window when the driver chose
+     * that for it; that is a windowing mode the system keeps from ordinary apps, so root asks for it.
      */
     private void launch(String pkg, boolean shortcut) {
         closePanel();
@@ -1266,9 +1269,21 @@ final class Bubble {
         }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         final ComponentName cn = i.getComponent();
-        if (shortcut && Cfg.appWindow() && cn != null) {
+        if (shortcut && Cfg.appWindow(pkg) && cn != null) {
+            final String apk = c.getApplicationInfo().sourceDir;
+            final android.graphics.Rect scr = c.getSystemService(android.view.WindowManager.class)
+                    .getMaximumWindowMetrics().getBounds();
             App.io.execute(() -> {
-                Root.R r = Root.run("am start --windowingMode " + FREEFORM + " -n '"
+                // HyperOS small window laid out at the phone's width and drawn scaled down, as the
+                // system's own floating windows are. Apps may not pass that scale, so RootMain
+                // asks for the window as root.
+                Root.R r = Root.run("CLASSPATH='" + apk + "' app_process /system/bin "
+                        + "ovtk.bikebuddy.RootMain window '" + cn.flattenToShortString() + "' "
+                        + scr.width() + " " + scr.height() + " 2>&1", 15);
+                if (r.out.contains("OK window")) return;
+                Log.w("BBWin", "HyperOS window: " + r.out.trim());
+                // Plain Android floating window: the app gets a small screen, so its UI looks big.
+                r = Root.run("am start --windowingMode " + FREEFORM + " -n '"
                         + cn.flattenToShortString() + "'", 10);
                 boolean ok = r.code == 0 && !r.out.contains("Error");
                 if (!ok) App.ui.post(() -> start(i, pkg));

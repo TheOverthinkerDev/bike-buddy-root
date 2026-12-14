@@ -31,8 +31,8 @@ final class Cfg {
     static final int MAX_SHORTCUTS = 5;
 
     /**
-     * The quick actions of the panel, in the order they show. Each can be turned off. The panel
-     * shows five to a page; the ones past the fifth, then the app shortcuts, follow on the next.
+     * The quick actions of the panel. Each can be turned off, and the driver puts them and the
+     * app shortcuts in any order ({@link #order()}); the panel shows five to a page.
      */
     static final int QA_CALC = 0, QA_CAM = 1, QA_BRIGHT = 2, QA_HELP = 3, QA_PERF = 4,
             QA_REC = 5, QA_NOTE = 6, QA_N = 7;
@@ -97,8 +97,57 @@ final class Cfg {
     static int brightMax() { return Math.max(10, Math.min(100, cfg().getInt("bright_max", 100))); }
     static boolean qa(int i) { return cfg().getBoolean(QA_KEY[i], true); }
     static void setQa(int i, boolean on) { cfg().edit().putBoolean(QA_KEY[i], on).apply(); }
-    /** App shortcuts open in a HyperOS floating window instead of full screen. */
-    static boolean appWindow() { return cfg().getBoolean("app_window", false); }
+
+    // ---- order of the panel's buttons ----------------------------------------------------------
+
+    /** In {@link #order()}, an app shortcut is this followed by its package. */
+    static final String APP = "app:";
+
+    /** The quick action a token of {@link #order()} stands for, or -1 for an app. */
+    static int qaOf(String token) {
+        for (int i = 0; i < QA_N; i++) if (QA_KEY[i].equals(token)) return i;
+        return -1;
+    }
+
+    static String qaToken(int i) { return QA_KEY[i]; }
+
+    /**
+     * Every quick action (on or off) and every app shortcut, in the order the panel shows them.
+     * What the saved order lacks goes where it used to: a quick action after the others, an app
+     * at the end.
+     */
+    static List<String> order() {
+        List<String> sc = shortcuts();
+        List<String> out = new ArrayList<>();
+        for (String t : cfg().getString("panel_order", "").split(",")) {
+            if (out.contains(t)) continue;
+            if (qaOf(t) >= 0 || (t.startsWith(APP) && sc.contains(t.substring(APP.length())))) out.add(t);
+        }
+        for (int i = 0; i < QA_N; i++) {
+            if (out.contains(QA_KEY[i])) continue;
+            int at = 0;
+            for (int j = 0; j < out.size(); j++) if (qaOf(out.get(j)) >= 0) at = j + 1;
+            out.add(at, QA_KEY[i]);
+        }
+        for (String p : sc) if (!out.contains(APP + p)) out.add(APP + p);
+        return out;
+    }
+
+    static void setOrder(List<String> l) {
+        cfg().edit().putString("panel_order", String.join(",", l)).apply();
+    }
+
+    /** Whether an app shortcut opens in a HyperOS floating window instead of full screen. */
+    static boolean appWindow(String pkg) {
+        return cfg().getStringSet("window_apps", Collections.<String>emptySet()).contains(pkg);
+    }
+
+    static void setAppWindow(String pkg, boolean on) {
+        Set<String> s = new HashSet<>(cfg().getStringSet("window_apps", Collections.<String>emptySet()));
+        if (on) s.add(pkg);
+        else s.remove(pkg);
+        cfg().edit().putStringSet("window_apps", s).apply();
+    }
 
     /**
      * The driver's notes: facts the driver types once and copies from the panel whenever asked
@@ -135,6 +184,9 @@ final class Cfg {
             b.append(p);
         }
         cfg().edit().putString("shortcuts", b.toString()).apply();
+        // A removed shortcut forgets how it opened.
+        Set<String> w = new HashSet<>(cfg().getStringSet("window_apps", Collections.<String>emptySet()));
+        if (w.retainAll(l)) cfg().edit().putStringSet("window_apps", w).apply();
     }
 
     static Map<String, Integer> sleepMap() {
@@ -163,6 +215,13 @@ final class Cfg {
     }
 
     static void initDefaults(Context c) {
+        if (cfg().contains("app_window")) {
+            // One switch for every shortcut became a choice per app: keep what it said for each.
+            if (cfg().getBoolean("app_window", false)) {
+                for (String p : shortcuts()) setAppWindow(p, true);
+            }
+            cfg().edit().remove("app_window").apply();
+        }
         if (!cfg().getBoolean("qa_moved", false)) {
             // The camera and calculator buttons now come with the panel: drop their app shortcuts.
             List<String> sc = shortcuts();

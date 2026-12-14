@@ -1,5 +1,7 @@
 package ovtk.bikebuddy;
 
+import android.app.ActivityOptions;
+import android.content.Intent;
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -16,6 +18,11 @@ import java.lang.reflect.Method;
  * Opens Google's Circle to Search the way the system gesture does. The system only accepts
  * that request from a privileged caller, which is why it runs here as uid 0.
  * Prints "OK <path>" on success, "FAIL <why>" otherwise.
+ *
+ *   ... RootMain window <package/activity> <screen width> <screen height> [scale]
+ * Opens an app in HyperOS's small floating window laid out at the phone's width and drawn
+ * scaled down, as the system's own floating windows are. Apps may not pass the scale. The
+ * screen size comes from the app: this process has no display of its own to ask.
  */
 public final class RootMain {
     private static final String GSB = "com.google.android.googlequicksearchbox";
@@ -24,12 +31,73 @@ public final class RootMain {
         try {
             if (a.length > 0 && "cts".equals(a[0])) cts();
             else if (a.length > 1 && "methods".equals(a[0])) methods(a[1]);
+            else if (a.length > 3 && "window".equals(a[0])) {
+                window(a[1], Integer.parseInt(a[2]), Integer.parseInt(a[3]),
+                        a.length > 4 ? Float.parseFloat(a[4]) : 0.6f);
+            }
             else System.out.println("FAIL usage");
         } catch (Throwable t) {
             System.out.println("FAIL " + cause(t));
         }
         System.out.flush();
         System.exit(0);
+    }
+
+    /**
+     * HyperOS draws a small window as a task laid out at its bounds, then scaled down from the
+     * bounds' top-left corner. Plain "am start --windowingMode 5" gets small bounds (the app sees
+     * a screen 188dp wide, so everything in it looks oversized). Here the app is laid out as wide
+     * as the phone, like full screen, and the whole window is drawn at {@code scale}.
+     */
+    private static void window(String component, int w0, int h0, float scale) throws Exception {
+        android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(component);
+        if (cn == null) {
+            System.out.println("FAIL ten man hinh sai: " + component);
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        int sw = Math.min(w0, h0), sh = Math.max(w0, h0);
+        if (sw <= 0 || scale <= 0.2f || scale > 1f) {
+            System.out.println("FAIL kich thuoc sai " + w0 + "x" + h0 + " " + scale);
+            return;
+        }
+        int w = sw, h = Math.round(sw * 16f / 9f);
+        int vw = Math.round(w * scale), vh = Math.round(h * scale);
+        int left = (sw - vw) / 2, top = Math.max(Math.round(sh * 0.12f), (sh - vh) / 3);
+        android.graphics.Rect bounds = new android.graphics.Rect(left, top, left + w, top + h);
+
+        ActivityOptions ao = ActivityOptions.makeBasic();
+        ao.getClass().getMethod("setLaunchWindowingMode", int.class).invoke(ao, 5); // FREEFORM
+        ao.setLaunchBounds(bounds);
+        String info = "bounds=" + bounds + " scale=" + scale;
+        try {
+            Object inj = ao.getClass().getMethod("getActivityOptionsInjector").invoke(ao);
+            inj.getClass().getMethod("setFreeformScale", float.class).invoke(inj, scale);
+            inj.getClass().getMethod("setNormalFreeForm", boolean.class).invoke(inj, true);
+            info += " " + inj;
+        } catch (Throwable t) {
+            // Without the scale a window this big would run off the screen: let the app fall
+            // back to a plain floating window instead.
+            System.out.println("FAIL khong dat duoc ti le: " + cause(t));
+            return;
+        }
+
+        // Started the way "am start" starts things: no calling app, on behalf of the shell.
+        Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+        Method start = null;
+        for (Method m : atm.getClass().getMethods()) {
+            if (m.getName().equals("startActivityAsUser") && m.getParameterTypes().length == 12) start = m;
+        }
+        if (start == null) {
+            System.out.println("FAIL khong co startActivityAsUser " + info);
+            return;
+        }
+        int res = (Integer) start.invoke(atm, null, "com.android.shell", null, i, null, null, null,
+                0, 0, null, ao.toBundle(), 0);
+        // START_SUCCESS 0, START_TASK_TO_FRONT 2, START_DELIVERED_TO_TOP 3; errors are negative.
+        System.out.println((res >= 0 ? "OK window " : "FAIL start " + res + " ") + info);
     }
 
     /** Debug aid: prints the declared methods of a framework class as this ROM has them. */

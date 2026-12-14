@@ -96,8 +96,9 @@ public class AppListActivity extends Activity {
                     + "bị tắt khi máy thiếu RAM trong lúc chạy xe.";
         } else {
             title = "Lối tắt ứng dụng";
-            desc = "Chọn tối đa " + Cfg.MAX_SHORTCUTS + " ứng dụng. Trong bảng nhanh của nút ảo, "
-                    + "các ứng dụng này nối sau các nút thao tác nhanh; vuốt sang trái để tới.";
+            desc = "Chọn tối đa " + Cfg.MAX_SHORTCUTS + " ứng dụng. Ứng dụng mới chọn đứng cuối "
+                    + "bảng nhanh; đổi chỗ và chọn mở toàn màn hình hay cửa sổ nổi ở Cài đặt › "
+                    + "Bảng nhanh › Nút và lối tắt.";
         }
         final Screen sc = new Screen(this, title, true);
 
