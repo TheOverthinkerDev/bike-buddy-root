@@ -105,6 +105,7 @@ public class CoreService extends Service {
         }
 
         if (!drive) {
+            RecService.stop();
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return;
@@ -234,6 +235,7 @@ public class CoreService extends Service {
 
     @Override
     public void onDestroy() {
+        RecService.stop(); // drive mode off: nothing of the app keeps running
         watchdog = false;
         App.ui.removeCallbacks(wd);
         stopKeepAlive();

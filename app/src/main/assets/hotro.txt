@@ -1,0 +1,157 @@
+Thông tin hỗ trợ nhanh trong bảng nhanh của nút ảo (nút "Hỗ trợ").
+Nguồn: ảnh chụp khoá GrabAcademy "Quy trình vận hành các dịch vụ GrabExpress" và bình luận
+của tài xế trên TikTok (chỉ nằm trong hộp "Kinh nghiệm tài xế"). Người dùng duyệt ngày 13/12/2026.
+Những dòng ở trên nhóm/mục đầu tiên (như đoạn này) không hiện trong app.
+
+Cách viết:
+  @ Nhóm                 nhãn nhóm, đứng giữa các mục
+  # Tiêu đề | icon       mở một mục; icon (tuỳ chọn): undo pin payments doc block lightbulb helmet schedule
+  ## Tiêu đề phụ
+  1. Bước có số
+  - Gạch đầu dòng
+  → Ý con có mũi tên     (thêm 2 dấu cách ở đầu dòng để thụt vào)
+  !! Tiêu đề cảnh báo    mở hộp đỏ; các dòng "! ..." liền dưới nằm trong hộp
+  ! Dòng cảnh báo
+  * Dòng kinh nghiệm     các dòng "* ..." liền nhau gom vào hộp "Kinh nghiệm tài xế";
+                         sau "! " hay "* " vẫn viết được ## , → , - như trên
+  **chữ đậm**
+  Dòng khác là đoạn văn; dòng trống kết thúc hộp đang mở.
+
+@ Giao hàng (GrabExpress)
+
+# Giao không được → Trả hàng | undo
+## Các bước
+1. Trước khi đi giao: gọi người nhận (với khách Cá nhân/2H–4H, cuộc gọi 10 giây là bằng chứng)
+2. Không giao được: gọi người nhận **3 lần trong 15 phút**, chụp màn hình
+3. **Liên hệ người gửi trước khi hoàn hàng**, trừ khi người gửi ghi chú không cần (khách Cá nhân/2H–4H: cuộc gọi 10 giây)
+4. Báo cáo sự cố khi giao không thành công
+5. Hoàn hàng cho người gửi hoặc bàn giao tại điểm hỗ trợ Grab, chụp ảnh địa chỉ hoàn hàng
+6. Điền đủ thông tin và gửi Phiếu gửi điện tử (PGĐT)
+## Bằng chứng cần lưu
+- Đơn nào cũng cần: PGĐT điền đủ · ảnh 3 cuộc gọi trong 15 phút · ảnh địa chỉ hoàn hàng
+- Khách **Cá nhân/2H–4H** thêm: cuộc gọi 10 giây cho người gửi, và cho người nhận trước khi đi giao
+- Khách **Công ty** thêm: ảnh hàng hoặc hoá đơn nguyên vẹn · địa chỉ giao hàng
+
+!! KHÔNG được bồi hoàn nếu
+! Không liên hệ người gửi trước khi hoàn hàng (trừ khi người gửi ghi chú không cần)
+! Lạm dụng hoặc chọn sai lý do huỷ
+! Không báo cáo sự cố khi giao không thành công (thao tác sai trạng thái đơn)
+! Không điền hoặc không gửi PGĐT theo quy định
+! Không kiểm tra hàng, giao hàng cấm
+! Đơn ứng tiền không kiểm tra và ghi số CCCD/hộ chiếu (trừ 4H Siêu rẻ, Chủ Shop, Giao Hàng Công ty, Mua hộ)
+
+* Gọi người nhận xác nhận ngay lúc lấy hàng. Đã xác nhận mà đến nơi vẫn không giao được thì mới tính giá quay đầu trả hàng.
+* Không gọi được người nhận → báo người gửi. Người gửi cũng không gọi được → hai bên thoả thuận giá quay đầu.
+
+# Tình huống khi giao | pin
+## Sai định vị
+→ Vẫn giao hàng
+→ Báo cáo ở Trợ giúp › "Hỗ trợ kiểm tra cước phí và lộ trình chuyến xe"
+## Khách muốn đổi địa điểm
+→ Thương lượng, phụ phí **5.400đ/km**
+→ Giao hàng tới điểm mới
+→ Báo cáo ở Trợ giúp
+## Khách chọn sai đối tượng thanh toán
+→ Hướng dẫn khách điều chỉnh Phương thức thanh toán trên đơn
+→ Xác nhận trên GrabDriver
+## Có người nhận hộ
+→ Liên hệ người nhận, xác nhận thông tin rõ ràng
+→ Giao hàng cho người nhận hộ
+→ Ký nhận đầy đủ trên PGĐT
+## Nhà xe, bến xe, chành xe
+Có thể mất phí ra vào.
+→ Hỗ trợ nếu có thông tin rõ ràng
+→ Yêu cầu khách cung cấp CCCD qua GrabChat (theo NĐ 47/2022/NĐ-CP sửa đổi)
+## Hàng quá kích cỡ
+→ Từ chối, huỷ cuốc với lý do "Hàng hoá quá kích cỡ"
+→ Báo cáo ở Trợ giúp
+→ Hướng dẫn khách dùng "Giao Hàng Cỡ Lớn/GrabExpress Ba Gác"
+## Cuốc nhiều điểm có đơn bị huỷ
+→ Hệ thống tự tính lại lộ trình và thu nhập theo lộ trình mới
+## Nhận cuốc sớm
+→ Đang bật nhận cuốc, có thể nhận cuốc mới khi gần tới điểm giao của cuốc hiện tại
+→ Hoàn thành cuốc hiện tại theo quy trình rồi mới bắt đầu cuốc mới
+
+# Kiểm tra hàng & đơn ứng tiền | payments
+## Khách Cá nhân
+- Nhận diện: "GrabExpress" hoặc "GrabExpress - …"
+  → **BẮT BUỘC** kiểm tra nội dung hàng hoá
+  → Đơn ứng tiền: kiểm tra và điền số CCCD vào PGĐT
+## Khách Công ty
+- Nhận diện: "Giao Hàng Công ty" hoặc "Giao Hàng Công ty - …"; chi tiết đơn có "Người gửi là doanh nghiệp"
+  → Kiểm tra bên ngoài: hàng nguyên vẹn
+  → **KHÔNG** cần kiểm tra hay điền số CCCD vào PGĐT
+## Đơn ứng tiền
+- Yêu cầu người gửi đưa CMND/CCCD/hộ chiếu, khớp thông tin người gửi trên cuốc
+! **KHÔNG** quay phim, chụp ảnh giấy tờ
+## Được xác minh thêm hoặc từ chối khi
+- Không cho kiểm tra hàng, hoặc bạn nghi ngờ hàng
+- Ứng tiền ngoài ứng dụng, hoặc tạm ứng vượt mức hiển thị
+- Không cung cấp CCCD cho đơn ứng tiền (trừ dịch vụ không cần kiểm tra)
+## Màn hình Tiền vốn hoạt động
+- "Không hạn chế": khi đủ tiền mặt
+- "Tôi sẽ tự đặt hạn mức": tự nhập số tiền, ví dụ 250.000đ
+- Bật "Tự động cập nhật Tiền vốn hoạt động" để nhận cuốc phù hợp hơn với số vốn đang có
+
+# Phiếu gửi điện tử (PGĐT) | doc
+- Điền đầy đủ thông tin và gửi theo quy định; không điền/gửi thì **không được bồi hoàn**
+- Đơn ứng tiền của khách Cá nhân: điền số CCCD vào phiếu
+- Có người nhận hộ: ký nhận đầy đủ trên phiếu
+
+* Làm phiếu, giao xong thì nộp phiếu.
+* Chụp ảnh lúc lấy hàng, chụp cả ảnh bên ngoài: có chuyện còn làm bồi hoàn được.
+* Có tài xế nói không làm phiếu thì có thể bị khoá app.
+* Quên làm phiếu: tìm "grab express" trên Google → đăng nhập bằng Gmail đã đăng ký → vào Lịch sử → hoàn thành nốt các phiếu chưa xong.
+
+# Cỡ hàng & hàng cấm | block
+## Tối đa theo dịch vụ
+- 4H Siêu rẻ, Giao Hàng Công ty - 2H: **5 kg** · 20×20×25 cm
+- Siêu tốc (hàng cỡ lớn): **50 kg** · 60×60×70 cm
+- Các dịch vụ GrabExpress khác: **30 kg** · 50×50×40 cm
+## Hàng KHÔNG được giao nhận
+- Hàng cồng kềnh (tối đa 60×70×60 cm và > 50 kg, áp dụng cho Siêu tốc hàng cỡ lớn)
+- Hàng không xác định/chứng minh được giá trị (hợp đồng, tài liệu…), các loại thư tín
+- Ma tuý, chất kích thích tinh thần, thuốc lá, chất gây nghiện
+- Kim loại quý, đồ cổ, tiền Việt Nam, ngoại tệ, chứng từ có giá trị tương đương tiền
+- Hàng nguy hiểm; súng, vũ khí, đạn dược, thiết bị kỹ thuật quân sự
+- Hàng dễ hỏng, trừ hoa và các loại thực phẩm
+- Ấn phẩm đồi truỵ, phản động; ấn phẩm, tài liệu chống lại an ninh công cộng
+- Vật phẩm, chất dễ cháy nổ, gây mất vệ sinh, ô nhiễm môi trường
+- Hàng bị chính phủ cấm lưu hành, buôn bán
+- Động vật sống; lông thú
+- Hàng bị cấm nhập khẩu vào Việt Nam
+- Hàng khác theo quy định pháp luật hoặc Grab cập nhật thường xuyên
+
+# Mẹo giao hàng | lightbulb
+- Grab khuyên mang theo giá chở đồ, dây chằng, túi…
+
+* Chung cư, văn phòng: cách khoảng 1,5 km thì gọi người nhận xuống.
+* Chung cư: có tài xế gọi trước 5 phút, đến nơi vẫn phải đợi thêm 2–3 phút.
+* Địa chỉ khó tìm: gọi ngay, xin khách gửi định vị.
+* Đơn Shopee: gọi người nhận trước.
+* Trung tâm thương mại, siêu thị, trường học, chung cư, dãy trọ: nếu giao không được thì khó tìm đúng người; có tài xế không nhận những đơn này.
+
+@ Chạy xe
+
+# Chở khách: tránh 1 sao | helmet
+* Chỉ xác nhận điểm đến và đúng khách; khách hỏi gì thì trả lời nấy.
+* Không hỏi chuyện gia đình, không đi quá sâu vào chuyện của khách.
+* Chạy đều: đoạn thoáng nhanh nhất 40 km/h, còn lại khoảng 30 km/h.
+* Khách lớn tuổi: cứ đi chậm.
+* Đúng giờ hẹn, hoặc lệch không nhiều là được.
+* Yên xe trơn: báo khách trước, chạy chậm, hạn chế phanh gấp để khách không chúi về phía mình.
+
+# Khung giờ chạy | schedule
+* ## Tài xế 1
+* → 6h–8h: Bike
+* → 8h–10h: Food + Express
+* → 10h–13h: Food
+* → 16h–17h: Bike
+* → 17h–22h: Food
+* ## Tài xế 2
+* → 6h–9h: Bike, rồi nghỉ
+* → 10h–13h: Food
+* → 13h–16h30: Bike + giao hàng
+* → 16h30–17h: nghỉ
+* → 17h–19h: Food
+* Theo người này, chạy vậy vẫn giữ được sức khoẻ.

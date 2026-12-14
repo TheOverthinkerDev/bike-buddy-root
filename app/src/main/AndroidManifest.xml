@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -18,6 +23,9 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:name=".App"
@@ -42,7 +50,8 @@
         <activity android:name=".AppListActivity" android:exported="false"
             android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".GpsActivity" android:exported="false" />
-        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:exported="false"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".QrListActivity" android:exported="false" />
         <activity
             android:name=".QrEditActivity"
@@ -68,6 +77,12 @@
                 android:value="Floating quick-access button drawn over other apps" />
         </service>
 
+        <!-- Emergency video: the front camera records behind whatever app is on screen. -->
+        <service
+            android:name=".RecService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
+
         <service
             android:name=".DriveTile"
             android:exported="true"
@@ -85,6 +100,7 @@
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>

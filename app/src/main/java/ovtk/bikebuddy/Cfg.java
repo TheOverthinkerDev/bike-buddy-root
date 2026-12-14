@@ -28,7 +28,23 @@ final class Cfg {
 
     static final int L_NONE = 0, L_BG = 1, L_STOP = 2, L_FREEZE = 3;
     static final String[] LEVEL_NAME = {"Để yên", "Chặn nền", "Buộc dừng", "Đóng băng"};
-    static final int MAX_SHORTCUTS = 8;
+    static final int MAX_SHORTCUTS = 5;
+
+    /**
+     * The quick actions of the panel, in the order they show. Each can be turned off. The panel
+     * shows five to a page; the ones past the fifth, then the app shortcuts, follow on the next.
+     */
+    static final int QA_CALC = 0, QA_CAM = 1, QA_BRIGHT = 2, QA_HELP = 3, QA_PERF = 4,
+            QA_REC = 5, QA_NOTE = 6, QA_N = 7;
+    private static final String[] QA_KEY = {
+            "qa_calc", "qa_cam", "qa_bright", "qa_help", "qa_perf", "qa_rec", "qa_note"};
+    static final int PER_PAGE = 5;
+    /** Apps the quick actions stand in for: dropped from the shortcuts once, when they arrive. */
+    private static final String[] QA_REPLACES = {
+            "com.android.camera", "com.miui.calculator", "com.google.android.GoogleCamera",
+            "com.google.android.calculator", "com.sec.android.app.camera",
+            "com.sec.android.app.popupcalculator",
+    };
 
     private static final Pattern PKG_RE =
             Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
@@ -77,6 +93,24 @@ final class Cfg {
     static int theme() { return pick("theme", 0, 3); }
     static boolean loud() { return cfg().getBoolean("loud", true); }
     static boolean qrBright() { return cfg().getBoolean("qr_bright", true); }
+    /** How bright the screen goes, as on the brightness slider, when the panel turns auto off. */
+    static int brightMax() { return Math.max(10, Math.min(100, cfg().getInt("bright_max", 100))); }
+    static boolean qa(int i) { return cfg().getBoolean(QA_KEY[i], true); }
+    static void setQa(int i, boolean on) { cfg().edit().putBoolean(QA_KEY[i], on).apply(); }
+    /** App shortcuts open in a HyperOS floating window instead of full screen. */
+    static boolean appWindow() { return cfg().getBoolean("app_window", false); }
+
+    /**
+     * The driver's notes: facts the driver types once and copies from the panel whenever asked
+     * for them. Kept on the phone only, in the app's private settings.
+     */
+    static final int NOTE_ID = 0, NOTE_PLATE = 1, NOTE_PHONE = 2, NOTE_EMAIL = 3, NOTE_N = 4;
+    static final String[] NOTE_NAME = {"ID hoạt động", "Biển số xe", "Số điện thoại", "Email tài khoản"};
+    /** The same, as they read inside a sentence. */
+    static final String[] NOTE_SHORT = {"ID hoạt động", "biển số xe", "số điện thoại", "email"};
+    private static final String[] NOTE_KEY = {"note_id", "note_plate", "note_phone", "note_email"};
+    static String note(int i) { return cfg().getString(NOTE_KEY[i], "").trim(); }
+    static void setNote(int i, String v) { cfg().edit().putString(NOTE_KEY[i], v.trim()).apply(); }
 
     static Set<String> protect() {
         return new TreeSet<>(cfg().getStringSet("protect", Collections.<String>emptySet()));
@@ -89,7 +123,7 @@ final class Cfg {
     static List<String> shortcuts() {
         List<String> out = new ArrayList<>();
         for (String p : cfg().getString("shortcuts", "").split(",")) {
-            if (validPkg(p) && !out.contains(p)) out.add(p);
+            if (validPkg(p) && !out.contains(p) && out.size() < MAX_SHORTCUTS) out.add(p);
         }
         return out;
     }
@@ -129,6 +163,13 @@ final class Cfg {
     }
 
     static void initDefaults(Context c) {
+        if (!cfg().getBoolean("qa_moved", false)) {
+            // The camera and calculator buttons now come with the panel: drop their app shortcuts.
+            List<String> sc = shortcuts();
+            for (String p : QA_REPLACES) sc.remove(p);
+            setShortcuts(sc);
+            cfg().edit().putBoolean("qa_moved", true).apply();
+        }
         if (cfg().getBoolean("init", false)) return;
         Set<String> prot = new HashSet<>();
         if (installed(c, GRAB)) prot.add(GRAB);

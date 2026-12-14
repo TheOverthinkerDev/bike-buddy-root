@@ -95,8 +95,9 @@ public class AppListActivity extends Activity {
             desc = "Các ứng dụng này được miễn tối ưu pin, không bị giới hạn chạy nền và không "
                     + "bị tắt khi máy thiếu RAM trong lúc chạy xe.";
         } else {
-            title = "Lối tắt trên nút ảo";
-            desc = "Chọn tối đa " + Cfg.MAX_SHORTCUTS + " ứng dụng để mở nhanh từ nút ảo.";
+            title = "Lối tắt ứng dụng";
+            desc = "Chọn tối đa " + Cfg.MAX_SHORTCUTS + " ứng dụng. Trong bảng nhanh của nút ảo, "
+                    + "các ứng dụng này nối sau các nút thao tác nhanh; vuốt sang trái để tới.";
         }
         final Screen sc = new Screen(this, title, true);
 

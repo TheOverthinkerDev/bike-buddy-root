@@ -1,5 +1,6 @@
 package ovtk.bikebuddy;
 
+import android.Manifest;
 import android.app.ActivityManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
@@ -7,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.ComponentName;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -19,6 +21,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -34,11 +37,13 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * The floating button. Tap: quick panel (readings that double as buttons, shortcuts, the Ki
- * kernel switches, the payment QR). Hold: Circle to Search. Drag: move; it snaps to the nearer screen edge.
+ * The floating button. Tap: quick panel (readings that double as buttons, the quick actions and
+ * a swipe away the app shortcuts, the Ki charging switches, the payment QR). Hold: Circle to Search. Drag: move; it snaps to the nearer screen edge.
  * Main-thread only.
  */
 final class Bubble {
@@ -63,9 +68,17 @@ final class Bubble {
     private TextView[] statVal, statSub;
     private Meter[] meter;
     private boolean cleaning;
-    // The panel's Ki kernel controls; each is null when the kernel lacks that switch.
-    private Seg kiSeg;
+    // The panel's Ki charging switches; each is null when the kernel lacks that switch.
     private Tog togBypass, togFast;
+    // The quick actions on show (null where turned off), and the one whose view is open (or -1):
+    // the calculator or the help. That view takes the place of the sections in `below`.
+    private QaCell[] qa;
+    private int tool = -1;
+    private FrameLayout toolHost;
+    private List<View> below;
+    private WindowManager.LayoutParams plp;
+    // The brightness asked for while root is still setting it; null when nothing is pending.
+    private Boolean brightWant;
     private boolean shown, screenOn = true;
     private long closedAt;
 
@@ -501,11 +514,18 @@ final class Bubble {
         tiles.addView(gps, cellLp(8));
         p.addView(tiles, Ui.lp(Ui.MATCH, Ui.WRAP, 0));
 
-        // 2. The shortcuts the driver picked, in a box of their own.
+        // 2. One box of pages, five to a page: the quick actions, then the app shortcuts after
+        // them, flowing on to the next page a swipe away.
+        final int pageW = cardW - 2 * in;
+        final int cell = pageW / Cfg.PER_PAGE;
+        qa = new QaCell[Cfg.QA_N];
+        List<View> cells = new ArrayList<>();
+        for (int i = 0; i < Cfg.QA_N; i++) {
+            if (!Cfg.qa(i) || (i == Cfg.QA_PERF && !Ki.has(Ki.PROFILE))) continue;
+            qa[i] = new QaCell(i);
+            cells.add(qa[i].v);
+        }
         PackageManager pm = c.getPackageManager();
-        // Icons only, five across; more than five scroll sideways.
-        LinearLayout grid = Ui.row(c);
-        final int cell = (cardW - 2 * in) / 5;
         for (final String pkg : Cfg.shortcuts()) {
             ApplicationInfo ai;
             try {
@@ -513,38 +533,51 @@ final class Bubble {
             } catch (PackageManager.NameNotFoundException e) {
                 continue;
             }
-            LinearLayout item = Ui.column(c);
-            item.setGravity(Gravity.CENTER_HORIZONTAL);
-            item.setPadding(0, Ui.dp(c, 12), 0, Ui.dp(c, 12));
-            item.setBackground(Ui.stateLayer(c, ink, Ui.R_MD));
-            item.setContentDescription(ai.loadLabel(pm));
-            ImageView iv = new ImageView(c);
-            iv.setImageDrawable(ai.loadIcon(pm));
-            item.addView(iv, Ui.lp(Ui.dp(c, 48), Ui.dp(c, 48), 0));
-            item.setOnClickListener(v -> launch(pkg));
-            grid.addView(item, Ui.lp(cell, Ui.WRAP, 0));
+            cells.add(appCell(ai, pm));
         }
-        if (grid.getChildCount() > 0) {
-            HorizontalScrollView box = new HorizontalScrollView(c);
-            box.setHorizontalScrollBarEnabled(false);
-            box.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            box.setHorizontalFadingEdgeEnabled(grid.getChildCount() > 5);
-            box.setFadingEdgeLength(Ui.dp(c, 24));
+        LinearLayout pages = Ui.row(c);
+        pages.setBaselineAligned(false);
+        for (int k = 0; k < cells.size(); k += Cfg.PER_PAGE) {
+            LinearLayout pg = Ui.row(c);
+            pg.setBaselineAligned(false);
+            pg.setGravity(Gravity.TOP | Gravity.START);
+            for (int j = k; j < Math.min(cells.size(), k + Cfg.PER_PAGE); j++) {
+                pg.addView(cells.get(j), Ui.lp(cell, Ui.WRAP, 0));
+            }
+            pages.addView(pg, Ui.lp(pageW, Ui.MATCH, 0));
+        }
+        if (pages.getChildCount() > 0) {
+            final Pager box = new Pager(c);
             box.setBackground(Ui.shape(c, Dyn.col(c, R.color.surface_container_highest), Ui.R_MD));
             box.setClipToOutline(true);
-            box.addView(grid, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+            box.addView(pages, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
             p.addView(box, sectionLp());
+            if (pages.getChildCount() > 1) {
+                // A dot per page under the box: how many there are, and which one is showing.
+                final LinearLayout dots = Ui.row(c);
+                dots.setGravity(Gravity.CENTER);
+                dots.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                for (int k = 0; k < pages.getChildCount(); k++) {
+                    LinearLayout.LayoutParams dl = Ui.lp(Ui.dp(c, 6), Ui.dp(c, 6), 0);
+                    dl.setMargins(Ui.dp(c, 3), 0, Ui.dp(c, 3), 0);
+                    dots.addView(new View(c), dl);
+                }
+                paintDots(dots, 0);
+                box.setOnScrollChangeListener((v, x, y, ox, oy) -> paintDots(dots, box.page()));
+                LinearLayout.LayoutParams dp = Ui.lp(Ui.MATCH, Ui.WRAP, 0);
+                dp.topMargin = Ui.dp(c, 6);
+                p.addView(dots, dp);
+            }
         }
 
-        // 3. Ki kernel: the profile as one connected group, the two charging switches as tiles.
-        // This section is the green one; what is on takes the full primary colour.
-        if (Ki.has(Ki.PROFILE)) {
-            kiSeg = new Seg(c,
-                    new int[]{R.drawable.ic_eco, R.drawable.ic_balance, R.drawable.ic_speed},
-                    new String[]{"Tiết kiệm", "Cân bằng", "Hiệu năng"}, Ui.R_MD);
-            kiSeg.setOnPick(i -> kiSet(Ki.PROFILE, i));
-            p.addView(kiSeg, sectionLp());
-        }
+        // The calculator, the help or the notes open here, in place of what follows.
+        toolHost = new FrameLayout(c);
+        toolHost.setVisibility(View.GONE);
+        p.addView(toolHost, sectionLp());
+        below = new ArrayList<>();
+
+        // 3. Ki kernel: the two charging switches as tiles (the profile is a quick action now).
+        // What is on takes the full primary colour.
         LinearLayout togs = Ui.row(c);
         togs.setBaselineAligned(false);
         if (Ki.has(Ki.BYPASS)) {
@@ -557,13 +590,23 @@ final class Bubble {
             togFast.v.setOnClickListener(v -> kiSet(Ki.FAST, togFast.on ? 0 : 1));
             togs.addView(togFast.v, cellLp(togs.getChildCount() > 0 ? 8 : 0));
         }
-        if (togs.getChildCount() > 0) p.addView(togs, sectionLp());
+        if (togs.getChildCount() > 0) {
+            p.addView(togs, sectionLp());
+            below.add(togs);
+        }
 
-        // 4. The payment QR, full screen. The one light block of the panel (dark in light mode).
-        p.addView(qrTile(), sectionLp());
+        // 4. The payment QR, full screen (the one light block of the panel, dark in light mode),
+        // beside a button that brings Grab Driver to the front.
+        LinearLayout qr = Ui.row(c);
+        qr.setBaselineAligned(false);
+        qr.addView(qrTile(), cellLp(0));
+        View grab = grabTile();
+        if (grab != null) qr.addView(grab, cellLp(8));
+        p.addView(qr, sectionLp());
+        below.add(qr);
 
         final int w = cardW + 2 * edge;
-        WindowManager.LayoutParams pl = new WindowManager.LayoutParams(w, Ui.WRAP,
+        final WindowManager.LayoutParams pl = new WindowManager.LayoutParams(w, Ui.WRAP,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -571,13 +614,9 @@ final class Bubble {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         pl.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        // Open 8dp under the button when there is room, otherwise 8dp above it.
         win.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        final int h = win.getMeasuredHeight(), gap = Ui.dp(c, 8);
-        int below = lp.y + size - pad + gap - edge;
-        pl.y = below + h < s.height() - Ui.dp(c, 16) ? below
-                : Math.max(Ui.dp(c, 24), lp.y + pad - gap + edge - h);
+        pl.y = yFor(win.getMeasuredHeight());
         win.setOnTouchListener((v, e) -> {
             int act = e.getActionMasked();
             if (act == MotionEvent.ACTION_OUTSIDE || act == MotionEvent.ACTION_DOWN) {
@@ -593,6 +632,7 @@ final class Bubble {
             return;
         }
         panel = win;
+        plp = pl;
         // The card grows out of the button's side of the screen as it fades in.
         p.setAlpha(0f);
         p.setScaleX(0.92f);
@@ -603,7 +643,7 @@ final class Bubble {
                 .setInterpolator(Ui.EASE_IN).start();
         refresh();
         paintKi();
-        if (kiSeg != null || togBypass != null || togFast != null) {
+        if (qa[Cfg.QA_PERF] != null || togBypass != null || togFast != null) {
             // What is on screen is the last known state: ask the kernel for the current one.
             App.io.execute(() -> {
                 Ki.poll();
@@ -612,10 +652,23 @@ final class Bubble {
         }
         App.ui.removeCallbacks(tick);
         App.ui.postDelayed(tick, 1500);
+        App.ui.removeCallbacks(recTick);
+        if (qa[Cfg.QA_REC] != null) App.ui.postDelayed(recTick, 1000);
     }
+
+    /** Once a second while the panel is open: the emergency video's timer and state. */
+    private final Runnable recTick = new Runnable() {
+        @Override
+        public void run() {
+            if (panel == null || qa == null || qa[Cfg.QA_REC] == null) return;
+            paintQa();
+            App.ui.postDelayed(this, 1000);
+        }
+    };
 
     private void closePanel() {
         if (panel == null) return;
+        App.ui.removeCallbacks(recTick);
         try {
             wm.removeView(panel);
         } catch (Throwable ignored) { }
@@ -628,8 +681,353 @@ final class Bubble {
     private void forgetPanel() {
         statVal = statSub = null;
         meter = null;
-        kiSeg = null;
         togBypass = togFast = null;
+        qa = null;
+        tool = -1;
+        toolHost = null;
+        below = null;
+        plp = null;
+    }
+
+    /**
+     * Where the panel goes for its height: 8dp under the button when there is room, otherwise
+     * 8dp above it, otherwise as low as it fits.
+     */
+    private int yFor(int h) {
+        Rect s = screen();
+        int edge = Ui.dp(c, 12), gap = Ui.dp(c, 8);
+        int top = Ui.dp(c, 24), bottom = s.height() - Ui.dp(c, 16);
+        int under = lp.y + size - pad + gap - edge;
+        if (under + h < bottom) return under;
+        int over = lp.y + pad - gap + edge - h;
+        if (over >= top) return over;
+        return Math.max(top, bottom - h);
+    }
+
+    /** After the panel changed height: move it so it still fits on screen. */
+    private void reposition() {
+        if (panel == null || plp == null) return;
+        panel.measure(View.MeasureSpec.makeMeasureSpec(plp.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int y = yFor(panel.getMeasuredHeight());
+        if (y == plp.y) return;
+        plp.y = y;
+        try {
+            wm.updateViewLayout(panel, plp);
+        } catch (Throwable ignored) { }
+    }
+
+    private void paintDots(LinearLayout dots, int page) {
+        for (int k = 0; k < dots.getChildCount(); k++) {
+            View d = dots.getChildAt(k);
+            boolean on = k == page;
+            if (Boolean.valueOf(on).equals(d.getTag())) continue;
+            d.setTag(on);
+            d.setBackground(Ui.shape(c,
+                    Dyn.col(c, on ? R.color.primary : R.color.outline_variant), Ui.R_FULL));
+        }
+    }
+
+    // ---- quick actions --------------------------------------------------------------------
+
+    private static final String[] PROFILE_NAME = {"Tiết kiệm", "Cân bằng", "Hiệu năng"};
+    private static final int[] PROFILE_ICON = {
+            R.drawable.ic_eco, R.drawable.ic_balance, R.drawable.ic_speed};
+
+    private void qaTap(int id) {
+        switch (id) {
+            case Cfg.QA_CALC:
+            case Cfg.QA_HELP:
+            case Cfg.QA_NOTE:
+                openTool(tool == id ? -1 : id);
+                break;
+            case Cfg.QA_REC:
+                if (RecService.on) {
+                    RecService.stop();
+                    recShownOn = 0;
+                } else {
+                    startRec();
+                }
+                paintQa();
+                break;
+            case Cfg.QA_CAM:
+                closePanel();
+                try {
+                    c.startActivity(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Throwable t) {
+                    App.toast("Không mở được máy ảnh");
+                }
+                break;
+            case Cfg.QA_BRIGHT: {
+                final boolean to = !(brightWant != null ? brightWant : Bright.auto(c));
+                brightWant = to;
+                paintQa();
+                App.io.execute(() -> {
+                    final boolean ok = Bright.set(to);
+                    App.ui.post(() -> {
+                        brightWant = null;
+                        if (!ok) App.toast("Không đổi được độ sáng: chưa có quyền root");
+                        paintQa();
+                    });
+                });
+                break;
+            }
+            case Cfg.QA_PERF: {
+                int k = Ki.cur[Ki.PROFILE];
+                kiSet(Ki.PROFILE, k < 0 || k > 2 ? 1 : (k + 1) % 3);
+                break;
+            }
+        }
+    }
+
+    /**
+     * Emergency video. The camera and microphone permissions come from root when they are
+     * missing; failing that, the settings screen asks for them.
+     */
+    private void startRec() {
+        if (RecService.permitted(c) && c.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            recNow();
+            return;
+        }
+        App.io.execute(() -> {
+            Root.run("pm grant " + Cfg.PKG + " android.permission.CAMERA; pm grant " + Cfg.PKG
+                    + " android.permission.RECORD_AUDIO", 15);
+            App.ui.post(() -> {
+                if (RecService.permitted(c)) {
+                    recNow();
+                    return;
+                }
+                closePanel();
+                try {
+                    c.startActivity(new Intent(c, SettingsActivity.class)
+                            .putExtra(SettingsActivity.EX_PAGE, SettingsActivity.P_PANEL)
+                            .putExtra(SettingsActivity.EX_ASK_REC, true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Throwable ignored) { }
+            });
+        });
+    }
+
+    private void recNow() {
+        RecService.start(c);
+        // It takes a moment to start: show it as on at once, then follow its real state.
+        RecService.since = SystemClock.elapsedRealtime();
+        if (panel != null) panel.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+        recShownOn = SystemClock.uptimeMillis();
+        paintQa();
+    }
+
+    // Set when recording was asked for: the button shows it on until the service catches up.
+    private long recShownOn;
+
+    private boolean recOn() {
+        return RecService.on || SystemClock.uptimeMillis() - recShownOn < 1500;
+    }
+
+    /** Opens the calculator, the help or the notes under the actions (or closes it, for -1). */
+    private void openTool(int id) {
+        if (toolHost == null) return;
+        tool = id;
+        toolHost.removeAllViews();
+        if (id == Cfg.QA_CALC) toolHost.addView(new CalcView(c, this::reposition));
+        else if (id == Cfg.QA_HELP) toolHost.addView(new HelpView(c, this::reposition));
+        else if (id == Cfg.QA_NOTE) toolHost.addView(new NoteView(c, this::editNotes));
+        toolHost.setVisibility(id < 0 ? View.GONE : View.VISIBLE);
+        for (View v : below) v.setVisibility(id < 0 ? View.VISIBLE : View.GONE);
+        if (id >= 0) {
+            toolHost.setAlpha(0f);
+            toolHost.animate().alpha(1f).setDuration(Ui.M_SHORT).setInterpolator(Ui.EASE).start();
+        }
+        paintQa();
+        reposition();
+    }
+
+    private void editNotes() {
+        closePanel();
+        try {
+            c.startActivity(new Intent(c, SettingsActivity.class)
+                    .putExtra(SettingsActivity.EX_PAGE, SettingsActivity.P_NOTE)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Throwable ignored) { }
+    }
+
+    /** Shows each quick action's state: open, on, the profile in use. */
+    private void paintQa() {
+        if (qa == null) return;
+        if (qa[Cfg.QA_REC] != null) {
+            boolean rec = recOn();
+            String t = !rec ? "Khẩn cấp" : RecService.waiting ? "Chờ cam" : clock(
+                    (SystemClock.elapsedRealtime() - RecService.since) / 1000);
+            qa[Cfg.QA_REC].set(rec ? R.drawable.ic_stop : R.drawable.ic_videocam, t, rec,
+                    rec ? "Đang quay khẩn cấp, chạm để dừng và lưu" : "Quay video khẩn cấp");
+            qa[Cfg.QA_REC].alert(rec);
+        }
+        if (qa[Cfg.QA_NOTE] != null) {
+            qa[Cfg.QA_NOTE].set(R.drawable.ic_badge, "Ghi chú", tool == Cfg.QA_NOTE,
+                    "Ghi chú tài xế");
+        }
+        if (qa[Cfg.QA_CALC] != null) {
+            qa[Cfg.QA_CALC].set(R.drawable.ic_calculate, "Máy tính", tool == Cfg.QA_CALC,
+                    "Máy tính");
+        }
+        if (qa[Cfg.QA_CAM] != null) {
+            qa[Cfg.QA_CAM].set(R.drawable.ic_camera, "Máy ảnh", false, "Mở máy ảnh");
+        }
+        if (qa[Cfg.QA_BRIGHT] != null) {
+            boolean auto = brightWant != null ? brightWant : Bright.auto(c);
+            int lvl = Cfg.brightMax();
+            String manual = lvl >= 100 ? "Tối đa" : lvl + "%";
+            qa[Cfg.QA_BRIGHT].set(auto ? R.drawable.ic_brightness_auto : R.drawable.ic_brightness_high,
+                    auto ? "Tự động" : manual, auto,
+                    auto ? "Độ sáng tự động, đang bật"
+                            : "Độ sáng " + manual.toLowerCase(Locale.ROOT) + ", tự động đang tắt");
+        }
+        if (qa[Cfg.QA_HELP] != null) {
+            qa[Cfg.QA_HELP].set(R.drawable.ic_support, "Hỗ trợ", tool == Cfg.QA_HELP,
+                    "Hỗ trợ Grab");
+        }
+        if (qa[Cfg.QA_PERF] != null) {
+            int k = Ki.cur[Ki.PROFILE];
+            boolean known = k >= 0 && k <= 2;
+            qa[Cfg.QA_PERF].set(known ? PROFILE_ICON[k] : R.drawable.ic_speed,
+                    known ? PROFILE_NAME[k] : "Hiệu năng", false,
+                    "Hiệu năng" + (known ? ": " + PROFILE_NAME[k] : "") + ", chạm để đổi");
+        }
+    }
+
+    private static String clock(long sec) {
+        sec = Math.max(0, sec);
+        return sec >= 3600
+                ? String.format(Locale.US, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
+                : String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60);
+    }
+
+    /** One quick action: a round icon with its name, or its state, under it. */
+    private final class QaCell {
+        final LinearLayout v;
+        private final GradientDrawable round;
+        private final ImageView icon;
+        private final TextView name;
+        private int iconRes;
+
+        QaCell(final int id) {
+            v = Ui.column(c);
+            v.setGravity(Gravity.CENTER_HORIZONTAL);
+            v.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 8));
+            v.setBackground(Ui.stateLayer(c, Dyn.col(c, R.color.on_surface), Ui.R_MD));
+            FrameLayout disc = new FrameLayout(c);
+            round = Ui.shape(c, Dyn.col(c, R.color.secondary_container), Ui.R_FULL);
+            disc.setBackground(round);
+            icon = new ImageView(c);
+            disc.addView(icon, new FrameLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24), Gravity.CENTER));
+            v.addView(disc, Ui.lp(Ui.dp(c, 48), Ui.dp(c, 48), 0));
+            name = Ui.text(c, "", Ui.LABEL_S, Dyn.col(c, R.color.on_surface_variant));
+            name.setMaxLines(1);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams np = Ui.lp(Ui.MATCH, Ui.WRAP, 0);
+            np.topMargin = Ui.dp(c, 4);
+            np.setMarginStart(Ui.dp(c, 2));
+            np.setMarginEnd(Ui.dp(c, 2));
+            v.addView(name, np);
+            v.setClickable(true);
+            v.setFocusable(true);
+            v.setOnClickListener(x -> qaTap(id));
+        }
+
+        void set(int res, String label, boolean on, String spoken) {
+            int ink = Dyn.col(c, on ? R.color.on_primary : R.color.on_secondary_container);
+            round.setColor(Dyn.col(c, on ? R.color.primary : R.color.secondary_container));
+            if (res != iconRes) {
+                iconRes = res;
+                icon.setImageResource(res);
+            }
+            icon.setImageTintList(ColorStateList.valueOf(ink));
+            name.setText(label);
+            name.setTextColor(Dyn.col(c, on ? R.color.primary : R.color.on_surface_variant));
+            v.setContentDescription(spoken);
+        }
+
+        /** The error colours, for something running that the driver must not forget (recording). */
+        void alert(boolean on) {
+            if (!on) return;
+            round.setColor(Dyn.col(c, R.color.error));
+            icon.setImageTintList(ColorStateList.valueOf(Dyn.col(c, R.color.on_error)));
+            name.setTextColor(Dyn.col(c, R.color.error));
+        }
+    }
+
+    /** An app shortcut, laid out like a quick action: its icon, its name under it. */
+    private View appCell(ApplicationInfo ai, PackageManager pm) {
+        final String pkg = ai.packageName;
+        LinearLayout item = Ui.column(c);
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        item.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 8));
+        item.setBackground(Ui.stateLayer(c, Dyn.col(c, R.color.on_surface), Ui.R_MD));
+        CharSequence label = ai.loadLabel(pm);
+        item.setContentDescription(label);
+        ImageView iv = new ImageView(c);
+        iv.setImageDrawable(ai.loadIcon(pm));
+        item.addView(iv, Ui.lp(Ui.dp(c, 48), Ui.dp(c, 48), 0));
+        TextView name = Ui.text(c, label, Ui.LABEL_S, Dyn.col(c, R.color.on_surface_variant));
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams np = Ui.lp(Ui.MATCH, Ui.WRAP, 0);
+        np.topMargin = Ui.dp(c, 4);
+        np.setMarginStart(Ui.dp(c, 2));
+        np.setMarginEnd(Ui.dp(c, 2));
+        item.addView(name, np);
+        item.setOnClickListener(v -> launch(pkg, true));
+        return item;
+    }
+
+    /** Sideways pages as wide as the box; a swipe always comes to rest on a whole page. */
+    private static final class Pager extends HorizontalScrollView {
+        private boolean flung;
+
+        Pager(Context c) {
+            super(c);
+            setHorizontalScrollBarEnabled(false);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+        }
+
+        int page() {
+            return getWidth() == 0 ? 0 : Math.round((float) getScrollX() / getWidth());
+        }
+
+        private void settle(int p) {
+            View row = getChildAt(0);
+            int w = getWidth();
+            if (row == null || w == 0) return;
+            int n = Math.max(1, Math.round((float) row.getWidth() / w));
+            smoothScrollTo(Math.max(0, Math.min(n - 1, p)) * w, 0);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) flung = false;
+            return super.dispatchTouchEvent(e);
+        }
+
+        @Override
+        public void fling(int vx) {
+            // A quick swipe turns the page in its direction, however short it was.
+            flung = true;
+            float at = getWidth() == 0 ? 0 : (float) getScrollX() / getWidth();
+            settle(vx > 0 ? (int) Math.floor(at) + 1 : (int) Math.ceil(at) - 1);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            boolean r = super.onTouchEvent(e);
+            int a = e.getActionMasked();
+            // A slow drag settles on the page that shows most.
+            if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && !flung) settle(page());
+            return r;
+        }
     }
 
     /** Layout for a block that starts a new section of the panel. */
@@ -763,10 +1161,17 @@ final class Bubble {
         ip.setMarginEnd(Ui.dp(c, 10));
         v.addView(Ui.icon(c, R.drawable.ic_qr, ink), ip);
         LinearLayout col = Ui.column(c);
-        col.addView(Ui.text(c, "Mã QR thanh toán", Ui.LABEL_L, ink));
-        col.addView(Ui.text(c, n == 0 ? "Chưa có mã · chạm để thêm"
-                : n + " mã · hiện toàn màn hình, sáng tối đa", Ui.BODY_S, ink));
+        TextView head = Ui.text(c, "Mã QR", Ui.LABEL_L, ink);
+        TextView sub = Ui.text(c, n == 0 ? "Chạm để thêm" : "Toàn màn hình", Ui.BODY_S, ink);
+        for (TextView x : new TextView[]{head, sub}) {
+            x.setMaxLines(1);
+            x.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        col.addView(head);
+        col.addView(sub);
         v.addView(col, Ui.lp(0, Ui.WRAP, 1));
+        v.setContentDescription(n == 0 ? "Mã QR thanh toán, chưa có mã, chạm để thêm"
+                : "Mã QR thanh toán, " + n + " mã, chạm để hiện toàn màn hình");
         v.setClickable(true);
         v.setFocusable(true);
         v.setOnClickListener(x -> {
@@ -781,13 +1186,50 @@ final class Bubble {
         return v;
     }
 
+    /** Brings Grab Driver to the front, full screen; null when it is not installed. */
+    private View grabTile() {
+        PackageManager pm = c.getPackageManager();
+        ApplicationInfo ai;
+        try {
+            ai = pm.getApplicationInfo(Cfg.GRAB, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+        int ink = Dyn.col(c, R.color.on_secondary_container);
+        LinearLayout v = Ui.row(c);
+        v.setMinimumHeight(Ui.dp(c, 56));
+        v.setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 8));
+        v.setBackground(Ui.pressable(
+                Ui.shape(c, Dyn.col(c, R.color.secondary_container), Ui.R_MD), ink));
+        ImageView icon = new ImageView(c);
+        icon.setImageDrawable(ai.loadIcon(pm));
+        LinearLayout.LayoutParams ip = Ui.lp(Ui.dp(c, 28), Ui.dp(c, 28), 0);
+        ip.setMarginEnd(Ui.dp(c, 10));
+        v.addView(icon, ip);
+        LinearLayout col = Ui.column(c);
+        TextView t = Ui.text(c, ai.loadLabel(pm), Ui.LABEL_L, ink);
+        TextView sub = Ui.text(c, "Mở ứng dụng", Ui.BODY_S, ink);
+        for (TextView x : new TextView[]{t, sub}) {
+            x.setMaxLines(1);
+            x.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        col.addView(t);
+        col.addView(sub);
+        v.addView(col, Ui.lp(0, Ui.WRAP, 1));
+        v.setClickable(true);
+        v.setFocusable(true);
+        v.setContentDescription("Mở " + ai.loadLabel(pm));
+        v.setOnClickListener(x -> launch(Cfg.GRAB, false));
+        return v;
+    }
+
     /** Shows the kernel switches as last read. */
     private void paintKi() {
         if (panel == null) return;
         int[] k = Ki.cur;
-        if (kiSeg != null) kiSeg.select(k[Ki.PROFILE]);
         if (togBypass != null) togBypass.set(k[Ki.BYPASS] == 1);
         if (togFast != null) togFast.set(k[Ki.FAST] == 1);
+        paintQa();
     }
 
     /** A tap on a kernel control: show the new state at once, then let the kernel confirm it. */
@@ -805,15 +1247,43 @@ final class Bubble {
         });
     }
 
-    private void launch(String pkg) {
+    /**
+     * Opens an app. A shortcut ({@code shortcut}) opens in a floating window when the settings
+     * say so; that is a windowing mode the system keeps from ordinary apps, so root asks for it.
+     */
+    private void launch(String pkg, boolean shortcut) {
         closePanel();
+        final Intent i;
         try {
-            Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i == null) {
-                App.toast("Không mở được " + pkg);
-                return;
-            }
-            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            i = c.getPackageManager().getLaunchIntentForPackage(pkg);
+        } catch (Throwable t) {
+            App.toast("Không mở được " + pkg);
+            return;
+        }
+        if (i == null) {
+            App.toast("Không mở được " + pkg);
+            return;
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final ComponentName cn = i.getComponent();
+        if (shortcut && Cfg.appWindow() && cn != null) {
+            App.io.execute(() -> {
+                Root.R r = Root.run("am start --windowingMode " + FREEFORM + " -n '"
+                        + cn.flattenToShortString() + "'", 10);
+                boolean ok = r.code == 0 && !r.out.contains("Error");
+                if (!ok) App.ui.post(() -> start(i, pkg));
+            });
+            return;
+        }
+        start(i, pkg);
+    }
+
+    /** The system's floating-window mode (WindowConfiguration.WINDOWING_MODE_FREEFORM). */
+    private static final int FREEFORM = 5;
+
+    private void start(Intent i, String pkg) {
+        try {
+            c.startActivity(i);
         } catch (Throwable t) {
             App.toast("Không mở được " + pkg);
         }
@@ -861,6 +1331,7 @@ final class Bubble {
             // Four steps of position quality: the tighter the fix, the more of them light up.
             int q = !fix ? 0 : Gps.acc <= 5 ? 4 : Gps.acc <= 10 ? 3 : Gps.acc <= 20 ? 2 : 1;
             meter[2].set(q / 4f, good);
+            paintQa(); // brightness may have been changed from the Control Center
         }
     }
 }

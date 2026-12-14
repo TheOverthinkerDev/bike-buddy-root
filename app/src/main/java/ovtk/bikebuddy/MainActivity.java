@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
         o[1].setText("Xem tín hiệu, nạp lại dữ liệu hỗ trợ định vị");
         g2.addView(navItem(R.drawable.ic_settings, "Cài đặt", o,
                 v -> startActivity(new Intent(this, SettingsActivity.class))));
-        o[1].setText("Nút ảo, GPS, chuông, giao diện, kernel, mã QR");
+        o[1].setText("Nút ảo, bảng nhanh, ghi chú tài xế, chế độ chạy xe, kernel, giao diện");
         Ui.sealGroup(g2);
         root.addView(g2);
 
