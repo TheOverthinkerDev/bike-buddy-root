@@ -142,11 +142,22 @@ final class Gps {
         return running && acc >= 0 && SystemClock.elapsedRealtime() - lastFixRt < 5000;
     }
 
+    /** Shortest time between two wipes: wiping again mid-search only starts the search over. */
+    private static final long COLD_GAP_MS = 5 * 60_000L;
+    private static long lastColdRt;
+
+    /** How long until the chip's data may be wiped again; 0 when it may be now. */
+    static long coldWaitMs() {
+        if (lastColdRt == 0) return 0;
+        return Math.max(0, lastColdRt + COLD_GAP_MS - SystemClock.elapsedRealtime());
+    }
+
     /**
      * Refreshes the assistance data (satellite orbits + time). {@code cold} also wipes what the
      * chip has, which forces a slow cold start: only worth it when the position is badly off.
      */
     static String agps(boolean cold) {
+        if (cold) lastColdRt = SystemClock.elapsedRealtime();
         boolean ok = false;
         try {
             LocationManager lm = lm();
@@ -160,7 +171,8 @@ final class Gps {
             // No location permission yet: do the same through the root shell.
             final String pre = "cmd location providers send-extra-command gps ";
             final String sc = (cold ? pre + "delete_aiding_data\n" : "")
-                    + pre + "force_time_injection\n" + pre + "force_psds_injection\n";
+                    + pre + "force_time_injection\n" + pre + "force_psds_injection\n"
+                    + pre + "force_xtra_injection\n";
             App.io.execute(() -> Root.run(sc, 20));
         }
         return cold ? "Đã xoá và nạp lại A-GPS. Máy cần 30–60 giây ngoài trời để bắt lại vị trí."

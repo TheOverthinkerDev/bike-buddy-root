@@ -68,8 +68,16 @@ public class GpsActivity extends Activity {
 
         TextView cold = Ui.button(this, "Xoá dữ liệu cũ và nạp lại", Ui.B_OUTLINED, 56);
         cold.setOnClickListener(v -> {
-            Gps.ttffMs = -1;
-            App.toast(Gps.agps(true));
+            if (wipedLately()) return;
+            Ui.confirm(this, "Xoá dữ liệu định vị?",
+                    "Máy sẽ bắt vị trí lại từ đầu, mất khoảng 30–60 giây ngoài trời, có khi lâu hơn. "
+                            + "Chỉ nên xoá khi vị trí bị trôi hoặc sai hẳn.",
+                    "Xoá", () -> {
+                        // Asked again: a double tap can open two of these dialogs.
+                        if (wipedLately()) return;
+                        Gps.ttffMs = -1;
+                        App.toast(Gps.agps(true));
+                    });
         });
         LinearLayout.LayoutParams cp = Ui.lp(Ui.MATCH, Ui.WRAP, 0);
         cp.topMargin = Ui.dp(this, 8);
@@ -84,6 +92,14 @@ public class GpsActivity extends Activity {
         root.addView(note);
 
         sc.show(sv, root);
+    }
+
+    /** True, with a toast saying how long is left, while it is too soon to wipe again. */
+    private static boolean wipedLately() {
+        long s = (Gps.coldWaitMs() + 999) / 1000;
+        if (s <= 0) return false;
+        App.toast("Vừa xoá xong, chờ thêm " + (s >= 60 ? s / 60 + " phút " : "") + s % 60 + " giây nữa");
+        return true;
     }
 
     /** Filled card holding one number. */
