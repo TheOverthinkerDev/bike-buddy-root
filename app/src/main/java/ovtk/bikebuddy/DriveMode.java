@@ -127,18 +127,8 @@ final class DriveMode {
         Map<String, Integer> sleep = Cfg.sleepMap();
 
         StringBuilder s = new StringBuilder(TOP_FN);
-        StringBuilder allow = new StringBuilder(Cfg.PKG);
-        for (String q : prot) {
-            if (!Cfg.validPkg(q)) continue;
-            s.append(protectLines(q));
-            allow.append(',').append(q);
-        }
-        // Let the protected apps (and our keep-alive) get location at full rate in background.
-        s.append("OLD=$(settings get global ").append(LBT).append(" 2>/dev/null)\n")
-                .append("echo \"S lbt $OLD\"\n")
-                .append("[ \"$OLD\" = null ] && OLD=\n")
-                .append("settings put global ").append(LBT)
-                .append(" \"${OLD:+$OLD,}").append(allow).append('"').append(Q);
+        for (String q : prot) if (Cfg.validPkg(q)) s.append(protectLines(q));
+        locList(true);
 
         int n = 0;
         StringBuilder check = new StringBuilder();
@@ -182,18 +172,56 @@ final class DriveMode {
                 + (revived > 0 ? " · " + revived + " app tự chạy lại (xem danh sách)" : ""));
     }
 
-    /** Parses the B/A/L/S lines the enable script printed and stores them as the undo record. */
+    /**
+     * Lets the protected apps, and our keep-alive, get location at full rate in background
+     * ({@code on}), or takes out again what that added and nothing else. {@link Cfg#LOC_ALWAYS}
+     * are on the list either way. False when the system's list could not be read or written.
+     */
+    private static boolean locList(boolean on) {
+        Root.R r = Root.run("V=$(settings get global " + LBT + " 2>/dev/null) || exit 1\n"
+                + "echo \"S $V\"\n", 30);
+        String raw = null;
+        for (String line : r.out.split("\n")) if (line.startsWith("S ")) raw = line.substring(2);
+        // Without knowing what is there, writing would wipe what others put in.
+        if (r.code != 0 || raw == null) return false;
+        Set<String> now = LocList.parse(raw);
+
+        Set<String> wanted = new java.util.LinkedHashSet<>();
+        wanted.add(Cfg.PKG);
+        for (String q : Cfg.protect()) if (Cfg.validPkg(q)) wanted.add(q);
+        Set<String> stay = new java.util.LinkedHashSet<>();
+        for (String q : Cfg.LOC_ALWAYS) if (Cfg.installed(App.self, q)) stay.add(q);
+
+        Set<String> none = java.util.Collections.emptySet();
+        Set<String> own = Cfg.cfg().getStringSet("lbt_added", null);
+        Set<String> next;
+        if (on) {
+            own = LocList.owned(own == null ? none : own, now, wanted, Cfg.LOC_ALWAYS, Cfg.PKG);
+            // On disk before the list changes, so a run cut short still knows what is its own.
+            if (!Cfg.cfg().edit().putStringSet("lbt_added", own).commit()) return false;
+            wanted.addAll(stay);
+            next = LocList.change(now, none, wanted);
+        } else {
+            if (own == null) {
+                // Turned on by a version that kept the whole old list instead ("prev_lbt").
+                String prev = Cfg.cfg().getString("prev_lbt", null);
+                own = LocList.owned(none, prev == null ? now : LocList.parse(prev), wanted,
+                        Cfg.LOC_ALWAYS, Cfg.PKG);
+            }
+            next = LocList.change(now, own, stay);
+        }
+        if (next.equals(now)) return true;
+        return Root.run(next.isEmpty() ? "settings delete global " + LBT + Q
+                : "settings put global " + LBT + " '" + String.join(",", next) + "'" + Q, 30).code == 0;
+    }
+
+    /** Parses the B/A/L/R lines the enable script printed and stores them as the undo record. */
     private static int saveRecord(String out) {
         android.content.SharedPreferences.Editor ed = Cfg.restore().edit().clear();
         java.util.Map<String, String[]> rec = new java.util.HashMap<>();
         java.util.Set<String> revived = new java.util.HashSet<>();
-        String lbt = null;
         for (String line : out.split("\n")) {
             line = line.trim();
-            if (line.startsWith("S lbt")) {
-                lbt = line.length() > 5 ? line.substring(5).trim() : "";
-                continue;
-            }
             if (line.length() < 3 || line.charAt(1) != ' ') continue;
             char kind = line.charAt(0);
             String[] parts = line.substring(2).split(" ", 2);
@@ -217,9 +245,7 @@ final class DriveMode {
             ed.putString(e.getKey(), v[0] + "|" + v[1] + "|" + v[2]);
         }
         ed.apply();
-        android.content.SharedPreferences.Editor ce = Cfg.cfg().edit().putStringSet("revived", revived);
-        if (lbt != null) ce.putString("prev_lbt", lbt);
-        ce.apply();
+        Cfg.cfg().edit().putStringSet("revived", revived).apply();
         return revived.size();
     }
 
@@ -271,26 +297,16 @@ final class DriveMode {
             if (++k % BATCH == 0) s.append("wait\n");
         }
         s.append("wait\n");
-        String old = Cfg.cfg().getString("prev_lbt", null);
-        if (old != null) {
-            StringBuilder keep = new StringBuilder();
-            for (String t : old.split(",")) {
-                t = t.trim();
-                if (!Cfg.validPkg(t)) continue;
-                if (keep.length() > 0) keep.append(',');
-                keep.append(t);
-            }
-            if (keep.length() == 0) s.append("settings delete global ").append(LBT).append(Q);
-            else s.append("settings put global ").append(LBT).append(" '").append(keep).append("'").append(Q);
-        }
         s.append("true\n");
         Root.R r = Root.run(s.toString(), 180);
         if (r.code == Root.NO_SU) return NO_ROOT;
         if (r.code != 0) return NOT_RESTORED; // timed out or killed: some apps may still sleep
+        if (!locList(false)) return NOT_RESTORED;
         Ki.restore();
         Sound.restore();
         Cfg.restore().edit().clear().apply();
-        Cfg.cfg().edit().remove("prev_lbt").remove("revived").putBoolean("drive", false).apply();
+        Cfg.cfg().edit().remove("lbt_added").remove("prev_lbt").remove("revived")
+                .putBoolean("drive", false).apply();
         return null;
     }
 

@@ -26,6 +26,12 @@ final class Cfg {
     static final String MAPS = "com.google.android.apps.maps";
     static final String ZALO = "com.zing.zalo";
 
+    /**
+     * Get location at full rate in background with drive mode off too (asked for 2026-12-17):
+     * the system would otherwise give them a position only every ten minutes or so.
+     */
+    static final List<String> LOC_ALWAYS = java.util.Arrays.asList(MAPS, GRAB);
+
     static final int L_NONE = 0, L_BG = 1, L_STOP = 2, L_FREEZE = 3;
     static final String[] LEVEL_NAME = {"Để yên", "Chặn nền", "Buộc dừng", "Đóng băng"};
     static final int MAX_SHORTCUTS = 5;
